@@ -58,7 +58,13 @@ export function modelOptions(providers: Provider[]) {
   );
 }
 /** Saves the choice for chat, check-ins and the money plan (user_metadata.ai_model). */
-export const saveChoice = (c: ModelChoice) => updateMeta(createClient(), { data: { ai_model: c } });
+export const saveChoice = (c: ModelChoice) =>
+  updateMeta(createClient(), { data: { ai_model: c } }).then((r) => {
+    // An open chat panel follows a change made on another page (Connect your AI, Settings).
+    if (!r.error) window.dispatchEvent(new CustomEvent<ModelChoice>(CHOICE_EVENT, { detail: c }));
+    return r;
+  });
+const CHOICE_EVENT = "broke:ai-model";
 
 // Docked chat panel that lives in the app layout, so the conversation survives page changes.
 // Temporary chat: the conversation lives only in this panel's memory and is gone when it is cleared or the page reloads.
@@ -72,6 +78,13 @@ export function AssistantProvider({ children, aiMode = "summary" }: { children: 
   const [forceSetup, setForceSetup] = useState(false); // a question hit an AI that isn't set up: keep its setup card up
 
   const gen = useRef(0); // a new question or new chat stops any wait for a sign-in
+  const saving = useRef<Promise<void>>(Promise.resolve()); // the last model pick, until it is saved
+  useEffect(() => {
+    // Follow a pick made on another page (Connect your AI, Settings), panel open or not.
+    const onPick = (e: Event) => setChoice((e as CustomEvent<ModelChoice>).detail);
+    window.addEventListener(CHOICE_EVENT, onPick);
+    return () => window.removeEventListener(CHOICE_EVENT, onPick);
+  }, []);
 
   async function send(text: string, images: string[] = []) {
     if ((!text.trim() && !images.length) || busy || aiMode === "off") return;
@@ -84,6 +97,7 @@ export function AssistantProvider({ children, aiMode = "summary" }: { children: 
     setBusy(true);
     let reply = "";
     try {
+      await saving.current;
       const res = await fetch("/api/assistant", { method: "POST", body: JSON.stringify({ messages: next.map((m, i) => (i === next.length - 1 ? m : { role: m.role, content: m.images ? `${m.content}\n[an image I sent earlier]` : m.content })), ...(choice ?? {}) }) });
       const notReady = res.headers.get("x-signin");
       if (notReady && !retried) {
@@ -156,6 +170,7 @@ export function AssistantProvider({ children, aiMode = "summary" }: { children: 
             close={() => setOpen(false)}
             choice={choice}
             setChoice={setChoice}
+            saving={saving}
             aiMode={aiMode}
             forceSetup={forceSetup}
             newChat={() => { gen.current++; setMessages([]); }}
@@ -168,9 +183,9 @@ export function AssistantProvider({ children, aiMode = "summary" }: { children: 
 
 function Panel(props: {
   messages: Msg[]; busy: boolean; send: (t: string, images?: string[]) => void; close: () => void;
-  choice: ModelChoice | null; setChoice: (c: ModelChoice) => void; aiMode: AiMode; forceSetup: boolean; newChat: () => void;
+  choice: ModelChoice | null; setChoice: (c: ModelChoice) => void; saving: React.RefObject<Promise<void>>; aiMode: AiMode; forceSetup: boolean; newChat: () => void;
 }) {
-  const { messages, busy, send, close, choice, setChoice, aiMode, forceSetup, newChat } = props;
+  const { messages, busy, send, close, choice, setChoice, saving, aiMode, forceSetup, newChat } = props;
   const provider = choice?.provider ?? "openrouter";
   const off = aiMode === "off";
   const [input, setInput] = useState("");
@@ -228,11 +243,18 @@ function Panel(props: {
       .then((r) => (r.ok ? r.json() : { providers: [] }))
       .then((b: { providers?: Provider[]; choice?: ModelChoice | null }) => {
         setProviders(b.providers ?? []);
-        if (!choice) setChoice(b.choice ?? { provider: "openrouter", model: null });
+        // The saved choice is the one the server runs, so the header always shows it.
+        setChoice(b.choice ?? choice ?? { provider: "openrouter", model: null });
         return b.providers ?? [];
       })
       .catch(() => (setProviders([]), [] as Provider[]));
-  useEffect(() => void loadModels(), []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    void loadModels();
+    // Follow a pick made in another tab when this one comes back.
+    const onFocus = () => void loadModels();
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Picking one that isn't ready brings up its setup right away, even mid-chat.
   const [picked, setPicked] = useState<string | null>(null);
   useEffect(() => {
@@ -242,7 +264,8 @@ function Panel(props: {
     const c = decode(v);
     setChoice(c);
     setPicked(c.provider);
-    saveChoice(c).then(({ error }) => error && console.error("[broke] model choice:", error.message));
+    // The server runs the saved choice, so a question asked right after a pick waits for the save.
+    saving.current = saveChoice(c).then(({ error }) => void (error && console.error("[broke] model choice:", error.message)));
   };
 
   const current = providers.find((p) => p.id === provider);

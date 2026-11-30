@@ -39,6 +39,15 @@ export const validModel = (models: ModelOption[], model: string | null | undefin
 export const isSmall = (provider: string, model: string | null | undefined) => provider === "local" || /haiku|mini|flash|nano|lite|small/i.test(model ?? "");
 export const QUALITY_NOTE = "Smaller models can give weaker money advice. For your plan, Claude Opus or Sonnet works best.";
 
+/**
+ * Which choice chat runs on. The saved one always wins: every picker (chat header, Connect your AI, Settings) saves
+ * before it is used, so a chat panel that was left open with an older pick can't run a model the user moved off,
+ * such as OpenRouter's paid router after they went back to free models. What the panel asks for counts only when
+ * nothing is saved yet.
+ */
+export const chatChoice = (saved: ModelChoice | null, asked: { provider?: string; model?: string | null }): { provider?: string; model: string | null } =>
+  saved ? { provider: saved.provider, model: saved.model } : { provider: asked.provider, model: asked.provider ? asked.model ?? null : null };
+
 // The chat header and Settings show one list: "claude:" (default), "claude:opus", "local:llama3.1".
 export const encode = (c: ModelChoice) => `${c.provider}:${c.model ?? ""}`;
 export const decode = (v: string): ModelChoice => {
