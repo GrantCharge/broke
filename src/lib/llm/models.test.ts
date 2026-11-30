@@ -1,6 +1,6 @@
 // Run: node src/lib/llm/models.test.ts
 import assert from "node:assert/strict";
-import { choiceOf, decode, encode, isSmall, modelsFor, validModel } from "./models.ts";
+import { chatChoice, choiceOf, decode, encode, isSmall, modelsFor, validModel } from "./models.ts";
 
 assert.equal(choiceOf(undefined), null);
 assert.equal(choiceOf({ ai_model: { provider: "nope" } }), null);
@@ -21,6 +21,12 @@ assert.equal(isSmall("claude", null), false);
 assert.equal(isSmall("codex", "gpt-5-mini"), true);
 assert.equal(isSmall("gemini", "gemini-2.5-flash"), true);
 assert.equal(isSmall("local", "llama3.1"), true);
+
+// A chat panel left open on the paid router can't override a saved switch back to free models.
+assert.deepEqual(chatChoice({ provider: "openrouter", model: null }, { provider: "openrouter", model: "openrouter/auto" }), { provider: "openrouter", model: null });
+assert.deepEqual(chatChoice({ provider: "openrouter", model: "openrouter/free" }, { provider: "claude", model: "opus" }), { provider: "openrouter", model: "openrouter/free" });
+assert.deepEqual(chatChoice(null, { provider: "claude", model: "opus" }), { provider: "claude", model: "opus" }, "nothing saved: the panel's pick");
+assert.deepEqual(chatChoice(null, { model: "opus" }), { provider: undefined, model: null }, "no provider: no model either");
 
 for (const c of [{ provider: "claude", model: null }, { provider: "claude", model: "opus" }, { provider: "local", model: "qwen2.5:7b" }] as const) assert.deepEqual(decode(encode(c)), c);
 console.log("models: ok");
