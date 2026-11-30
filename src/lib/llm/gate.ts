@@ -2,7 +2,7 @@ import "server-only";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { allRows, displayName } from "@/lib/data";
 import type { ProviderInfo } from "@/lib/llm/config";
-import { choiceOf, validModel, type ModelChoice } from "@/lib/llm/models";
+import { chatChoice, choiceOf, validModel, type ModelChoice } from "@/lib/llm/models";
 import type { Facts, Move } from "@/lib/plan";
 import { bankEvent, levelFor, mask, modeOf, newNames, ph, planSummary, unmask, unmaskStream, type AiMode, type Level, type Names } from "@/lib/privacy";
 
@@ -41,13 +41,13 @@ export function pickProvider(providers: ProviderInfo[], user: Who): Picked | nul
   return p ? withModel(p, null) : null;
 }
 
-/** For chat: what the panel asked for, else the saved choice, else the first ready one. Ready or not: the panel shows setup steps. */
+/** For chat: the saved choice, else what the panel asked for, else the first ready one. Ready or not: the panel shows setup steps. */
 export function chatProvider(providers: ProviderInfo[], user: Who, asked: { provider?: string; model?: string | null }): Picked | null {
-  const choice = savedChoice(user);
-  const id = asked.provider ?? choice?.provider ?? providers.find((x) => x.ready)?.id ?? "openrouter";
+  const c = chatChoice(savedChoice(user), asked);
+  const id = c.provider ?? providers.find((x) => x.ready)?.id ?? "openrouter";
   const p = providers.find((x) => x.id === id);
   if (!p) return null;
-  return withModel(p, asked.provider ? asked.model : choice?.provider === id ? choice.model : null);
+  return withModel(p, c.model);
 }
 
 export const SUMMARY_NOTE = `Privacy: this user chose "Summary only". Tools return monthly totals and rounded amounts, never single transactions, days, account numbers or notes.

@@ -34,7 +34,8 @@ export async function POST(request: Request) {
   const images = parseImages((body.messages.at(-1) as { images?: unknown } | undefined)?.images);
   if (images.length) messages[messages.length - 1] = { ...messages.at(-1)!, images };
 
-  // The panel sends the saved choice (user_metadata.ai_model); unknown models are dropped in the gate.
+  // The saved choice (user_metadata.ai_model) wins over what the panel sends, which counts only when nothing is
+  // saved. Unknown models are dropped in the gate.
   const provider = chatProvider(providers, user, { provider: body.provider, model: body.model });
   if (!provider) return new Response("Unknown provider", { status: 400 });
   const level = levelOf(user, provider.id);
