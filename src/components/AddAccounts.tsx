@@ -26,6 +26,7 @@ import { Modal } from "@/components/Modal";
 import { useMoney } from "@/components/Money";
 import { FeedConnect } from "@/components/FeedConnect";
 import { linkedText, TestModeNote, useAkahu, useLinkBank } from "@/components/PlaidButtons";
+import { SuperStatement, type SuperAcct } from "@/components/SuperStatement";
 import { toast } from "@/components/Toast";
 import type { AddChoices } from "@/lib/providers";
 import { createClient } from "@/utils/supabase/client";
@@ -209,7 +210,7 @@ function AddAsset() {
   );
 }
 
-export function AddAccounts({ choices, accounts, locale, country }: { choices: AddChoices; accounts: Acct[]; locale: string; country: string }) {
+export function AddAccounts({ choices, accounts, locale, country, supers = [] }: { choices: AddChoices; accounts: Acct[]; locale: string; country: string; supers?: SuperAcct[] }) {
   // One link at a time, so every button shares one hook and one status card.
   const link = useLinkBank(undefined, { quiet: true });
   return (
@@ -225,6 +226,9 @@ export function AddAccounts({ choices, accounts, locale, country }: { choices: A
         <ImportStatement accounts={accounts} locale={locale} trigger={(open) => (
           <Card icons={[FileArrowUpIcon]} dark title="Import a statement" body="A CSV, OFX, QFX, QIF or PDF file from your bank" onClick={open} />
         )} />
+        {country === "AU" && <SuperStatement supers={supers} trigger={(open) => (
+          <Card icons={[PiggyBankIcon]} dark title="Add a super statement" body="Your fund's closing balance and before-tax contributions" onClick={open} />
+        )} />}
         <AddAsset />
       </div>
       {choices.sandbox && <TestBanks link={link} investments={choices.investments} />}
