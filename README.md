@@ -4,6 +4,42 @@ See where your money goes, get a plan for it, and ask your own AI about it. Your
 
 Next.js 15, Supabase, Plaid. Free to run. AI uses the app you already pay for, with no API keys.
 
+## About this fork
+
+This is Grant Charge's fork of [nextwork-projects/broke](https://github.com/nextwork-projects/broke). It keeps every upstream rule: bank data stays private, no AI API keys, and row-level security on every table. These are the changes on top.
+
+**Money and countries**
+- **Two currencies.** Settings, "Also show totals in", sets a second currency. Home, Spending, Accounts, Budgets and Transactions show totals in both. Each transaction converts at the ECB rate for its own day.
+- **Accounts in any currency.** A manual account or a statement import can use its own currency, for example a Thai bank account in THB.
+- **Australian super statements.** Type in a fund's closing balance and before-tax contributions from the yearly statement. A new fund becomes a manual investment account in AUD. Contributions save under the statement's tax year.
+- **No Basiq.** Basiq is a paid business service, so it is removed. In Australia, use statement import (CSV, OFX, QIF, PDF) or manual accounts.
+
+**AI**
+- **Command Code** is an AI provider. It works on your computer, and on an online copy through the helper. The helper writes a deny-all rule before each question, so Command Code cannot read files, write files, run commands or fetch pages.
+- **Model picker.** The chat header and Settings show two menus: the AI app, then its model. Claude models show their number (Opus 5.5, Sonnet 5.5, Haiku 5.5, Fable 5.2).
+- **Favourites.** Press the star on a model to add it to Favourites. Favourites show at the top of the model list.
+- **The saved model wins.** Chat always uses the model saved in Settings, so a free model cannot change back to the paid router.
+- **One dispatch module.** Every model call goes through `src/lib/llm/dispatch.ts`, with tests.
+
+**App**
+- **Installable.** broke is a web app you can add to your home screen (a PWA). It keeps only build files and icons offline, never your pages or bank data.
+- **Menus stay on screen.** Dropdown menus move back inside the window, so the stars and the last options are not cut off.
+- **Agent docs.** `AGENTS.md` holds the rules for AI coding apps. `docs/agents/` sets up the issue tracker, triage labels and domain docs.
+
+### Install this fork
+
+The install and update scripts use upstream by default. Set `BROKE_REPO` to use this fork:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/GrantCharge/broke/main/install.sh | BROKE_REPO=https://github.com/GrantCharge/broke.git sh
+```
+
+Start it with `BROKE_REPO=https://github.com/GrantCharge/broke.git broke`, or set `BROKE_NO_AUTO_UPDATE=1`, so a start does not pull upstream code.
+
+### Self-hosting on a VPS
+
+This fork also runs as a Docker Compose project on a VPS, behind Traefik with a Let's Encrypt certificate. The container uses the `node:22-bookworm` image. On start it fetches the commit in `BROKE_COMMIT`, runs `npm ci` and `npm run build`, then `next start`. To ship a new version, change `BROKE_COMMIT` to the new commit and deploy the project again. Secrets (`SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_DB_URL`) go in the project's environment, never in the compose file. Set `BROKE_HOSTED=1`, `BROKE_ORIGIN` to the site address, and `BROKE_NO_AUTO_UPDATE=1`.
+
 ## Run it on your computer
 
 The easiest way. Needs [Node.js](https://nodejs.org) and [git](https://git-scm.com/downloads). On Mac or Linux:
@@ -16,7 +52,7 @@ This puts broke in `~/broke` and opens a setup page. Paste in your keys there, o
 
 1. **Supabase** (free): your database and sign-in.
 2. **Plaid** (free for test banks): your bank connection.
-3. **AI** (optional): broke finds Claude Code, Codex, Gemini CLI, opencode or a local model on your computer. Or connect OpenRouter in one click.
+3. **AI** (optional): broke finds Claude Code, Codex, Gemini CLI, opencode, Command Code or a local model on your computer. Or connect OpenRouter in one click.
 
 To start it again: open a new Terminal window and type `broke`.
 
@@ -33,7 +69,7 @@ Use it from your phone, on a site only you own.
 3. Open your new site. It shows one step to do in Supabase before your first sign-in.
 4. Sign in once, then turn off "Allow new users to sign up" under Authentication, Sign In / Providers, so nobody else can use your copy.
 
-**AI on an online copy:** connect OpenRouter in one click. Or, to use your Claude or opencode plan, press **Connect my computer** on Connect your AI and run the command it gives you. Your AI login stays on your computer. AI answers while that command is running.
+**AI on an online copy:** connect OpenRouter in one click. Or, to use your Claude, opencode or Command Code plan, press **Connect my computer** on Connect your AI and run the command it gives you. Your AI login stays on your computer. AI answers while that command is running.
 
 ## Improve it
 
@@ -43,7 +79,7 @@ broke is yours to change. Open the folder and tell your AI app what you want:
 cd ~/broke && claude
 ```
 
-`CLAUDE.md` tells it the privacy rules. Run `npm run dev` to see changes as they happen. On an online copy, `git push` publishes them.
+`AGENTS.md` tells it the privacy rules. Run `npm run dev` to see changes as they happen. On an online copy, `git push` publishes them.
 
 **Get the latest broke:** it updates itself each time you start it (`broke`, or the install command), as long as you haven't changed its code. With your own changes, run `npm run update`. To turn auto-update off, start it with `BROKE_NO_AUTO_UPDATE=1`. On an online copy there's nothing to install: in your GitHub repo open Actions, Update broke, Run workflow, and Vercel rebuilds your site. Your changes stay either way.
 
@@ -51,7 +87,7 @@ If you make something others would want, send a pull request.
 
 ## Banks
 
-**Banks in other countries (all optional, keys on the Setup page):** Plaid (US, Canada), Akahu (New Zealand), Enable Banking (UK, Europe), Belvo (Brazil). Each shows only for that country. Enable Banking and Belvo are built from their public docs and tested against stand-ins, so test against the vendor's sandbox before relying on them. Anywhere else, people import a CSV, OFX, QIF or PDF statement.
+**Banks in other countries (all optional, keys on the Setup page):** Plaid (US, Canada), Akahu (New Zealand), Enable Banking (UK, Europe), Belvo (Brazil). Each shows only for that country. Enable Banking and Belvo are built from their public docs and tested against stand-ins, so test against the vendor's sandbox before relying on them. Australia, Thailand and anywhere else: people import a CSV, OFX, QIF or PDF statement, or add a manual account in any currency.
 
 In test mode, press **Use a test bank**, or pick any bank in Plaid Link with username `user_good` and password `pass_good`.
 
@@ -63,7 +99,7 @@ Every AI path goes through one gate. A cloud model gets a summary: rounded amoun
 
 - `npm run migrate`: apply database changes now. They also apply on start.
 - `node --env-file=.env --env-file-if-exists=.env.local scripts/e2e-sandbox.mjs`: throwaway user, test bank, every page, user deleted.
-- `node src/lib/format.test.ts` and `node src/lib/llm/config.test.ts`: unit checks.
+- `node src/lib/<name>.test.ts`: unit checks, for example `node src/lib/llm/dispatch.test.ts` or `node src/lib/super-statement.test.ts`.
 
 ## Licence
 
