@@ -1,5 +1,5 @@
 // Connects your own AI app to your hosted copy of broke. Node only, no install. It asks your site for questions, runs them
-// through Claude Code or opencode with every tool off, in an empty folder, and sends back the text. Your AI login never
+// through Claude Code, opencode or Command Code with every tool off, in an empty folder, and sends back the text. Your AI login never
 // leaves this computer. Usage: node broke-connect.cjs <your site> [one-time code]. Ctrl+C stops it.
 const { spawn, execFile } = require("node:child_process");
 const { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } = require("node:fs");
@@ -37,7 +37,24 @@ async function findClis() {
   const opencode = findBin("opencode");
   const models = opencode ? (await output(opencode, ["models"], OPENCODE_ENV)).split("\n").map((s) => s.trim()).filter(Boolean) : [];
   if (models.length) clis.push({ id: "opencode", models });
+  const cmd = findBin("command-code");
+  if (cmd) {
+    let st = {};
+    try { st = JSON.parse(await output(cmd, ["status", "--json"], env)); } catch {}
+    if (st.authenticated) clis.push({ id: "commandcode", models: [...new Set([st.model, ...commandCodeModels(await output(cmd, ["--list-models"], env))].filter(Boolean))] });
+  }
   return clis;
+}
+
+// `--list-models` prints "id  description" rows under section titles. "Decision models" give odds, not answers.
+function commandCodeModels(out) {
+  const ids = [];
+  for (const line of out.split("\n")) {
+    if (/^\s*Decision models/i.test(line)) break;
+    const m = /^\s*([a-z0-9][\w.:/-]*[a-z0-9])\s{2,}\S/.exec(line);
+    if (m) ids.push(m[1]);
+  }
+  return ids;
 }
 
 const safeModel = (m) => (typeof m === "string" && /^[\w][\w.:/-]*$/.test(m) ? m : null);
@@ -81,6 +98,35 @@ function runOpencode(job, onText, stop) {
   return new Promise((res) => child.on("close", () => res(wrote)));
 }
 
+// Command Code has no flag to switch its tools off. So before each question the helper writes a rule that denies every
+// tool in the empty folder it runs in. A deny rule beats any allow rule, in every mode. --safe-mode and --no-skills stop
+// mods and skills from loading, and dont-ask refuses anything the rules don't allow instead of asking.
+function runCommandCode(job, onText, stop) {
+  const model = safeModel(job.model);
+  mkdirSync(join(WORK, ".commandcode"), { recursive: true });
+  writeFileSync(join(WORK, ".commandcode", "settings.json"), JSON.stringify({ permissions: { deny: ["*"] } }));
+  const args = ["-p", job.prompt, "--output-format", "json", "--no-session", "--safe-mode", "--no-skills", "--max-turns", "3", "--skip-onboarding", "--no-auto-update", "--permission-mode", "dont-ask", ...(model ? ["-m", model] : [])];
+  const child = spawn(findBin("command-code"), args, { cwd: WORK, env, stdio: ["ignore", "pipe", "ignore"] });
+  stop(() => child.kill());
+  let wrote = false, final = "", failed = "", buf = "";
+  child.stdout.on("data", (d) => {
+    buf += d.toString();
+    let nl;
+    while ((nl = buf.indexOf("\n")) >= 0) {
+      let ev = null;
+      try { ev = JSON.parse(buf.slice(0, nl)); } catch {}
+      buf = buf.slice(nl + 1);
+      if (ev?.type === "event" && ev.event?.type === "text_delta" && ev.event.delta) { onText(ev.event.delta); wrote = true; }
+      if (ev?.type === "result") { if (ev.subtype === "success") final = ev.finalText || ""; else failed = JSON.stringify(ev); }
+    }
+  });
+  return new Promise((res) => child.on("close", () => {
+    if (!wrote && final) { onText(final); wrote = true; }
+    if (!wrote && /usage limit|rate limit|credits|429/i.test(failed)) { onText("Command Code hit its usage limit. Pick another model or try again later."); wrote = true; }
+    res(wrote);
+  }));
+}
+
 async function main() {
   let token = existsSync(FILE) ? JSON.parse(readFileSync(FILE, "utf8"))[site] : null;
   if (code) {
@@ -93,8 +139,8 @@ async function main() {
   }
   if (!token) { console.error("Copy the command from Connect your AI in broke."); process.exit(1); }
   const clis = await findClis();
-  if (!clis.length) { console.error("No signed-in AI app found. Install Claude Code and run `claude` once, or install opencode, then run this again."); process.exit(1); }
-  console.log(`Connected to ${site} with ${clis.map((c) => c.id).join(" and ")}. Leave this open. Press Ctrl+C to stop.`);
+  if (!clis.length) { console.error("No signed-in AI app found. Install Claude Code and run `claude` once, install opencode, or run `command-code login`, then run this again."); process.exit(1); }
+  console.log(`Connected to ${site} with ${clis.map((c) => c.id).join(", ")}. Leave this open. Press Ctrl+C to stop.`);
 
   const post = (path, body) => fetch(`${site}/api/ai/helper/${path}`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify(body) });
   for (;;) {
@@ -118,7 +164,7 @@ async function main() {
     };
     let sending = Promise.resolve();
     const timer = setInterval(() => { sending = sending.then(flush); }, 500);
-    const run = job.provider === "claude" ? runClaude : runOpencode;
+    const run = job.provider === "claude" ? runClaude : job.provider === "commandcode" ? runCommandCode : runOpencode;
     const tooLong = setTimeout(() => kill(), 270_000); // the site gives up at 280 s
     const ok = await run(job, (t) => { pending += t; }, (k) => { kill = k; });
     clearTimeout(tooLong);

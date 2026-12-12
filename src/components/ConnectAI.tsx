@@ -93,7 +93,7 @@ export function ConnectAI({ initial, choice: saved, hosted, connected, failed }:
       {hosted && (
         <section className="card p-6 space-y-3">
           <div className="space-y-1">
-            <h2 className="card-title">Already pay for Claude, or use opencode?</h2>
+            <h2 className="card-title">Already pay for Claude or Command Code, or use opencode?</h2>
             <p className="text-sm text-muted">Use it from your own computer, at no extra cost. Run one command there and leave it open. Your AI login stays on your computer, and broke only sends it the same summary of your money.</p>
           </div>
           <ul>{providers.filter((p) => p.helper).map(row)}</ul>
@@ -109,7 +109,7 @@ export function ConnectAI({ initial, choice: saved, hosted, connected, failed }:
               </div>
             </div>
           )}
-          <p className="text-xs text-muted">AI only answers while that command is running. Claude and opencode run with every tool off. ChatGPT, Gemini and Command Code only work when broke runs on your own computer.</p>
+          <p className="text-xs text-muted">AI only answers while that command is running. Claude, opencode and Command Code run with every tool off. ChatGPT and Gemini only work when broke runs on your own computer.</p>
         </section>
       )}
       {!hosted && (
