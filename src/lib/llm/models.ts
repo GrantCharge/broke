@@ -55,3 +55,17 @@ export const decode = (v: string): ModelChoice => {
   const provider = (i < 0 ? v : v.slice(0, i)) as ProviderId;
   return { provider, model: i < 0 ? null : v.slice(i + 1) || null };
 };
+
+/** Starred models (user_metadata.ai_favorites), as encode() strings. Unknown providers, repeats and junk are dropped. */
+export const MAX_FAVORITES = 30;
+export function favoritesOf(meta: Record<string, unknown> | null | undefined): string[] {
+  const raw = meta?.ai_favorites;
+  if (!Array.isArray(raw)) return [];
+  const out: string[] = [];
+  for (const v of raw) {
+    if (typeof v !== "string" || v.length > 200 || !PROVIDERS.includes(decode(v).provider) || out.includes(v)) continue;
+    out.push(v);
+    if (out.length === MAX_FAVORITES) break;
+  }
+  return out;
+}

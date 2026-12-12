@@ -5,15 +5,15 @@ import Link from "next/link";
 import { ClearMyData, ClearTestData, RemoveTest } from "@/components/ClearTestData";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { modelOptions, saveChoice } from "@/components/Assistant";
+import { saveChoice, type Provider } from "@/components/Assistant";
+import { ModelPicker, saveFavorites } from "@/components/ModelPicker";
 import { CountryField, CurrencyField } from "@/components/CountryPicker";
-import { Dropdown } from "@/components/Dropdown";
 import { Modal } from "@/components/Modal";
 import { ThemeToggle } from "@/components/Nav";
 import { SignOut } from "@/components/SignOut";
 import { countryOf } from "@/lib/countries";
 import { bandLabel, creditOf, monthText } from "@/lib/credit";
-import { decode, encode, isSmall, QUALITY_NOTE, type ModelChoice } from "@/lib/llm/models";
+import { isSmall, QUALITY_NOTE, type ModelChoice } from "@/lib/llm/models";
 import { AI_MODES, type AiMode } from "@/lib/privacy";
 import type { Section, SetupStatus } from "@/lib/setup";
 import { createClient, updateMeta } from "@/utils/supabase/client";
@@ -233,11 +233,12 @@ function ProfileCards({ email, profile }: { email: string; profile: Profile }) {
   );
 }
 
-type ModelsReply = { providers: Parameters<typeof modelOptions>[0]; choice: ModelChoice | null };
+type ModelsReply = { providers: Provider[]; choice: ModelChoice | null; favorites?: string[] };
 // "Model": which model answers chat, check-ins and the money plan. The same saved choice as the chat header's picker.
 function ModelCard() {
   const [data, setData] = useState<ModelsReply | null>(null);
   const [choice, setChoice] = useState<ModelChoice>({ provider: "claude", model: null });
+  const [favorites, setFavorites] = useState<string[]>([]);
   const [msg, setMsg] = useState("");
   useEffect(() => {
     fetch("/api/models")
@@ -245,11 +246,22 @@ function ModelCard() {
       .then((b: ModelsReply) => {
         setData(b);
         if (b.choice) setChoice(b.choice);
+        if (b.favorites) setFavorites(b.favorites);
       })
       .catch(() => setData({ providers: [], choice: null }));
   }, []);
-  async function pick(v: string) {
-    const before = choice, c = decode(v);
+  async function star(f: string[]) {
+    const before = favorites;
+    setFavorites(f);
+    setMsg("");
+    const { error } = await saveFavorites(f);
+    if (error) {
+      setFavorites(before);
+      setMsg("Couldn't save your favourites. Try again.");
+    }
+  }
+  async function pick(c: ModelChoice) {
+    const before = choice;
     setChoice(c);
     setMsg("");
     const { error } = await saveChoice(c);
@@ -265,8 +277,8 @@ function ModelCard() {
       {!data ? (
         <div className="h-10 max-w-sm rounded-xl bg-canvas animate-pulse" aria-busy="true" />
       ) : (
-        <div className="max-w-sm">
-          <Dropdown label="Model" value={encode(choice)} onChange={pick} options={modelOptions(data.providers)} />
+        <div className="max-w-lg space-y-2">
+          <ModelPicker providers={data.providers} choice={choice} favorites={favorites} onPick={pick} onFavorites={star} field />
           <Link href="/connect-ai" className="text-sm underline underline-offset-4">Connect your AI</Link>
         </div>
       )}

@@ -4,10 +4,10 @@
 import { ArrowUp, Check, ChevronRight, LoaderCircle, Paperclip, Plus, Receipt, Repeat, Target, TrendingUp, Wallet, X } from "lucide-react";
 import Link from "next/link";
 import { PhoneMark } from "@/components/Logo";
-import { Dropdown } from "@/components/Dropdown";
+import { ModelPicker, saveFavorites } from "@/components/ModelPicker";
 import { toastHost } from "@/components/Toast";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
-import { decode, encode, isSmall, QUALITY_NOTE, type ModelChoice, type ModelOption } from "@/lib/llm/models";
+import { isSmall, QUALITY_NOTE, type ModelChoice, type ModelOption } from "@/lib/llm/models";
 import { createClient, updateMeta } from "@/utils/supabase/client";
 import { BudgetOffer } from "@/components/BudgetOffer";
 import { CategoryIcon } from "@/components/Icons";
@@ -46,17 +46,6 @@ const SUGGESTIONS = [
   { icon: Target, q: "Help me make a plan for my goals" },
 ];
 
-/** One row per model: "Claude", "Claude · Opus", ..., then a row per provider that isn't set up (picking it shows the steps). */
-export function modelOptions(providers: Provider[]) {
-  return providers.flatMap((p) =>
-    !p.ready
-      ? [{ value: encode({ provider: p.id as ModelChoice["provider"], model: null }), label: p.label, hint: p.found ? `${p.found}. Pick it to set it up.` : "Not set up yet. Pick it to set it up." }]
-      : [
-          ...(p.id === "local" ? [] : [{ value: encode({ provider: p.id as ModelChoice["provider"], model: null }), label: p.label, hint: `Default${p.model ? ` · ${p.model}` : ""}` }]),
-          ...(p.models ?? []).map((m) => ({ value: encode({ provider: p.id as ModelChoice["provider"], model: m.id }), label: `${p.label} · ${m.label}`, hint: isSmall(p.id, m.id) ? "Smaller, faster" : undefined })),
-        ],
-  );
-}
 /** Saves the choice for chat, check-ins and the money plan (user_metadata.ai_model). */
 export const saveChoice = (c: ModelChoice) =>
   updateMeta(createClient(), { data: { ai_model: c } }).then((r) => {
@@ -192,6 +181,7 @@ function Panel(props: {
   const [attached, setAttached] = useState<string[]>([]);
   const [attachErr, setAttachErr] = useState("");
   const [providers, setProviders] = useState<Provider[]>([]);
+  const [favorites, setFavorites] = useState<string[]>([]);
   const fileInput = useRef<HTMLInputElement>(null);
   // Pasted, dropped or picked images: PNG, JPEG, WebP or GIF, up to 4 a message and 5 MB each (the server checks again).
   async function attach(files: Iterable<File>) {
@@ -241,8 +231,9 @@ function Panel(props: {
   const loadModels = (fresh = false) =>
     fetch(`/api/models${fresh ? "?fresh=1" : ""}`)
       .then((r) => (r.ok ? r.json() : { providers: [] }))
-      .then((b: { providers?: Provider[]; choice?: ModelChoice | null }) => {
+      .then((b: { providers?: Provider[]; choice?: ModelChoice | null; favorites?: string[] }) => {
         setProviders(b.providers ?? []);
+        if (b.favorites) setFavorites(b.favorites);
         // The saved choice is the one the server runs, so the header always shows it.
         setChoice(b.choice ?? choice ?? { provider: "openrouter", model: null });
         return b.providers ?? [];
@@ -260,12 +251,17 @@ function Panel(props: {
   useEffect(() => {
     if (picked) scroller.current?.scrollTo({ top: 0, behavior: "smooth" }); // the setup card sits at the top of the chat
   }, [picked]);
-  const pickModel = (v: string) => {
-    const c = decode(v);
+  const pickModel = (c: ModelChoice) => {
     setChoice(c);
     setPicked(c.provider);
     // The server runs the saved choice, so a question asked right after a pick waits for the save.
     saving.current = saveChoice(c).then(({ error }) => void (error && console.error("[broke] model choice:", error.message)));
+  };
+  // The star shows at once. A failed save puts the old list back.
+  const starModels = (f: string[]) => {
+    const before = favorites;
+    setFavorites(f);
+    void saveFavorites(f).then(({ error }) => error && (console.error("[broke] favourites:", error.message), setFavorites(before)));
   };
 
   const current = providers.find((p) => p.id === provider);
@@ -291,12 +287,7 @@ function Panel(props: {
           <PhoneMark size={22} />
           <span className="font-semibold tracking-tight shrink-0">broke ai</span>
           <div className="min-w-0 flex-1 flex">
-            <Dropdown
-              label="AI model"
-              value={encode(choice ?? { provider: "openrouter", model: null })}
-              onChange={pickModel}
-              options={modelOptions(providers.length ? providers : [{ id: "openrouter", label: "OpenRouter", model: null, ready: true }])}
-            />
+            <ModelPicker providers={providers} choice={choice} favorites={favorites} onPick={pickModel} onFavorites={starModels} />
           </div>
           <button onClick={newChat} aria-label="New chat" title="New chat" className={icon}><Plus size={17} /></button>
           <button onClick={close} aria-label="Close" title="Close" className={icon}><X size={17} /></button>
