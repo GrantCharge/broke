@@ -51,7 +51,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <div className="hidden md:block mt-auto px-3 space-y-3">
           {update && <Link href="/settings#improve" className="block text-sm underline underline-offset-4">A new version of broke is ready</Link>}
           <ThemeToggle />
-          <p className="text-[11px] text-muted leading-relaxed">broke is a personal project. Bank data comes from Plaid.</p>
         </div>
       </aside>
       <div className="flex-1 min-w-0 md:py-3 md:pr-3">
