@@ -2,12 +2,14 @@
 
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
-import { Check, ChevronDown, Search } from "lucide-react";
+import { Check, ChevronDown, Search, Star } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { reduced } from "@/components/motion";
 
-export type Option = { value: string; label: string; icon?: React.ReactNode; hint?: string; disabled?: boolean };
+// group: a small heading shows above the first row of each group. star: a star button at the end of the row
+// (mouse or touch; with the keyboard, * on the active row). It toggles without picking the row or closing the menu.
+export type Option = { value: string; label: string; icon?: React.ReactNode; hint?: string; disabled?: boolean; group?: string; star?: { on: boolean; toggle: () => void } };
 
 // One select for the whole app: animated menu, check on the current value, optional search, keyboard
 // (arrows, Enter, Esc, a letter jumps to the first match), disabled rows. The menu renders in a portal at a
@@ -15,11 +17,12 @@ export type Option = { value: string; label: string; icon?: React.ReactNode; hin
 // <dialog> it portals into the dialog, since everything outside it is inert.
 // A select-only combobox: focus stays on the trigger (or the search box), aria-activedescendant names the row.
 // variant: "pill" (filters), "field" (forms, needs a placeholder), "inline" (a table cell: icon + label only).
+// calm: a pill that never turns dark when its value isn't the first row (a picker, not a filter).
 export function Dropdown({
-  label, value, options, onChange, searchable = false, placeholder, variant = placeholder !== undefined ? "field" : "pill", dark = false, footer,
+  label, value, options, onChange, searchable = false, placeholder, variant = placeholder !== undefined ? "field" : "pill", dark = false, footer, calm = false,
 }: {
   label: string; value: string; options: Option[]; onChange: (v: string) => void; searchable?: boolean; placeholder?: string;
-  variant?: "pill" | "field" | "inline"; dark?: boolean; footer?: React.ReactNode;
+  variant?: "pill" | "field" | "inline"; dark?: boolean; footer?: React.ReactNode; calm?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
@@ -29,7 +32,7 @@ export function Dropdown({
   const menu = useRef<HTMLDivElement>(null);
   const foot = useRef<HTMLDivElement>(null);
   const id = useId();
-  const current = options.find((o) => o.value === value) ?? (variant === "pill" ? options[0] : undefined);
+  const current = options.find((o) => o.value === value) ?? (variant === "pill" && placeholder === undefined ? options[0] : undefined);
   const shown = q ? options.filter((o) => o.label.toLowerCase().includes(q.toLowerCase())) : options;
   const optId = (i: number) => `${id}-${i}`;
   const activeId = open && pos && shown[active] ? optId(active) : undefined;
@@ -121,10 +124,11 @@ export function Dropdown({
     else if (e.key === "ArrowDown") { e.preventDefault(); setActive((a) => step(a, 1)); }
     else if (e.key === "ArrowUp") { e.preventDefault(); setActive((a) => step(a, -1)); }
     else if ((e.key === "Enter" || (e.key === " " && !searchable)) && shown[active]) { e.preventDefault(); pick(shown[active]); }
+    else if (e.key === "*" && shown[active]?.star) { e.preventDefault(); shown[active].star!.toggle(); }
     else if (letter) { e.preventDefault(); jump(e.key, active); }
   }
 
-  const changed = value !== options[0]?.value;
+  const changed = !calm && value !== options[0]?.value;
   const trigger = {
     pill: `flex items-center gap-2 text-sm pl-3.5 pr-3 py-1.5 rounded-full whitespace-nowrap ${open ? "bg-[var(--hover-strong)]" : changed ? "bg-ink text-on-ink hover:bg-ink/85" : "hover:bg-[var(--hover)]"}`,
     field: `w-full flex items-center gap-2.5 text-sm text-left bg-surface border rounded-xl px-3.5 py-2.5 transition-colors ${open ? "border-ink" : "border-line hover:border-muted/50"}`,
@@ -181,7 +185,10 @@ export function Dropdown({
             </label>
           )}
           <ul id={id} role="listbox" aria-label={label} tabIndex={-1} className="overflow-y-auto" style={{ maxHeight: pos.maxH - (searchable ? 48 : 0) - (footer ? 48 : 0) }}>
-            {shown.map((o, i) => (
+            {shown.map((o, i) => [
+              o.group && o.group !== shown[i - 1]?.group && (
+                <li key={`group-${o.group}`} role="presentation" className={`px-2.5 pt-2 pb-1 text-xs font-medium ${skin.muted}`}>{o.group}</li>
+              ),
               <li
                 key={o.value}
                 id={optId(i)}
@@ -198,8 +205,21 @@ export function Dropdown({
                   {o.hint && <span className={`block text-xs truncate ${skin.muted}`}>{o.hint}</span>}
                 </span>
                 {o.value === value && <Check size={15} className={`shrink-0 ${skin.check}`} />}
-              </li>
-            ))}
+                {o.star && (
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    aria-pressed={o.star.on}
+                    aria-label={`${o.star.on ? "Remove" : "Add"} ${o.label} ${o.star.on ? "from" : "to"} favourites`}
+                    title={o.star.on ? "Remove from favourites" : "Add to favourites"}
+                    onClick={(e) => { e.stopPropagation(); o.star!.toggle(); }}
+                    className={`shrink-0 -my-1 -mr-1 grid place-items-center size-7 rounded-full hover:bg-[var(--hover-strong)] ${o.star.on ? "text-amber-500" : skin.muted}`}
+                  >
+                    <Star size={15} fill={o.star.on ? "currentColor" : "none"} />
+                  </button>
+                )}
+              </li>,
+            ])}
             {!shown.length && <li className={`px-2.5 py-3 ${skin.muted}`}>No matches</li>}
           </ul>
           {footer && <div ref={foot} className={`border-t mt-1 pt-1 ${skin.line}`} onClick={() => { show(false); button.current?.focus(); }}>{footer}</div>}

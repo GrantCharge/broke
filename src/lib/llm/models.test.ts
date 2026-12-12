@@ -1,6 +1,6 @@
 // Run: node src/lib/llm/models.test.ts
 import assert from "node:assert/strict";
-import { chatChoice, choiceOf, decode, encode, isSmall, modelsFor, validModel } from "./models.ts";
+import { chatChoice, choiceOf, decode, encode, favoritesOf, isSmall, MAX_FAVORITES, modelsFor, validModel } from "./models.ts";
 
 assert.equal(choiceOf(undefined), null);
 assert.equal(choiceOf({ ai_model: { provider: "nope" } }), null);
@@ -31,4 +31,11 @@ assert.deepEqual(chatChoice(null, { provider: "claude", model: "opus" }), { prov
 assert.deepEqual(chatChoice(null, { model: "opus" }), { provider: undefined, model: null }, "no provider: no model either");
 
 for (const c of [{ provider: "claude", model: null }, { provider: "claude", model: "opus" }, { provider: "local", model: "qwen2.5:7b" }] as const) assert.deepEqual(decode(encode(c)), c);
+
+// Starred models
+assert.deepEqual(favoritesOf(undefined), []);
+assert.deepEqual(favoritesOf({ ai_favorites: "claude:opus" }), [], "not a list");
+assert.deepEqual(favoritesOf({ ai_favorites: ["claude:opus", "claude:opus", "nope:x", 7, "commandcode:deepseek/v4:free"] }), ["claude:opus", "commandcode:deepseek/v4:free"]);
+assert.equal(favoritesOf({ ai_favorites: Array.from({ length: 50 }, (_, i) => `local:m${i}`) }).length, MAX_FAVORITES);
+assert.deepEqual(decode("commandcode:deepseek/v4:free"), { provider: "commandcode", model: "deepseek/v4:free" }, "a colon in the model name survives");
 console.log("models: ok");
