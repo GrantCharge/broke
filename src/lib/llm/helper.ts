@@ -8,10 +8,11 @@ import { createAdminClient } from "@/utils/supabase/admin";
 
 // A hosted broke has no AI apps of its own, so a small script on the person's computer (public/broke-connect.cjs) runs
 // theirs: it asks this server for questions and sends back the answers. The server builds the same summary-only prompt as
-// on a local copy. Only Claude and opencode: they run with no tools at all. Codex and Gemini keep a way to read files,
-// which isn't safe for prompts that come from a website, so those stay local-copy only.
-export const HELPER_CLIS: ProviderId[] = ["claude", "opencode"];
-const LABEL: Partial<Record<ProviderId, string>> = { claude: "Claude", opencode: "opencode" };
+// on a local copy. Only apps whose tools are all off: Claude and opencode by flag, Command Code by a deny-all rule the
+// helper writes before each question. Codex and Gemini keep a way to read files, which isn't safe for prompts that come
+// from a website, so those stay local-copy only.
+export const HELPER_CLIS: ProviderId[] = ["claude", "opencode", "commandcode"];
+const LABEL: Partial<Record<ProviderId, string>> = { claude: "Claude", opencode: "opencode", commandcode: "Command Code" };
 const ONLINE_MS = 20_000;
 const CODE_MS = 10 * 60_000;
 const hash = (s: string) => createHash("sha256").update(s).digest("hex");
