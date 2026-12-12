@@ -59,6 +59,15 @@ export function Dropdown({
     };
   }, [open, variant]);
 
+  // The menu can be wider than the 240px guessed above (long model names), and inside a <dialog> "fixed"
+  // can be offset by the dialog. Measure the real menu and slide it back inside the window.
+  useLayoutEffect(() => {
+    if (!pos || !menu.current) return;
+    const r = menu.current.getBoundingClientRect();
+    const shift = r.right > innerWidth - 8 ? r.right - (innerWidth - 8) : r.left < 8 ? r.left - 8 : 0;
+    if (Math.abs(shift) > 0.5) setPos({ ...pos, left: pos.left - shift });
+  }, [pos]);
+
   useEffect(() => {
     if (!open) return;
     const close = (e: PointerEvent) => !button.current?.contains(e.target as Node) && !menu.current?.contains(e.target as Node) && setOpen(false);
@@ -164,7 +173,7 @@ export function Dropdown({
         <div
           ref={menu}
           style={{ top: pos.top, bottom: pos.bottom, left: pos.left, width: pos.width }}
-          className={`fixed z-[60] ${pos.width ? "" : "min-w-60 max-w-80"} rounded-2xl border shadow-[var(--shadow-pop)] p-1.5 ${skin.menu}`}
+          className={`fixed z-[60] ${pos.width ? "" : "min-w-60 max-w-[min(20rem,calc(100vw-16px))]"} rounded-2xl border shadow-[var(--shadow-pop)] p-1.5 ${skin.menu}`}
         >
           {searchable && (
             <label className={`flex items-center gap-2 px-2.5 py-2 mb-1 border-b ${skin.line}`}>
