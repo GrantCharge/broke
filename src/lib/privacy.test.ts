@@ -127,7 +127,7 @@ for (const [reply, nm] of [
 assert.equal(modeOf(undefined), "summary");
 assert.equal(modeOf({ ai_mode: "nonsense" }), "summary");
 assert.equal(modeOf({ ai_mode: "off" }), "off");
-for (const p of ["claude", "codex", "gemini", "opencode", "local"]) {
+for (const p of ["claude", "codex", "gemini", "opencode", "commandcode", "local"]) {
   assert.equal(levelFor("off", p), "off");
   assert.equal(levelFor("summary", p), "summary");
   assert.equal(levelFor("local", p), p === "local" ? "full" : "summary");

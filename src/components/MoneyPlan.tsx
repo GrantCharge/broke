@@ -25,7 +25,7 @@ export type PlanState = {
   moves: PlanMove[];
 };
 
-const PROVIDER: Record<string, string> = { openrouter: "OpenRouter", claude: "Claude", codex: "ChatGPT", gemini: "Gemini", opencode: "opencode", local: "your local model" };
+const PROVIDER: Record<string, string> = { openrouter: "OpenRouter", claude: "Claude", codex: "ChatGPT", gemini: "Gemini", opencode: "opencode", commandcode: "Command Code", local: "your local model" };
 // What the audit is doing, shown while it runs. Time-based: the CLI doesn't report its own progress.
 const STAGES = ["Reading your spending, bills and subscriptions", "Checking cash, debt, cards and your match", "Writing your plan", "Checking every number and link"];
 

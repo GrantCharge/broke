@@ -31,8 +31,8 @@ const AssistantCtx = createContext<Ctx>({ open: false, toggle: () => {}, ask: ()
 export const useAssistant = () => useContext(AssistantCtx);
 
 // The runners' signed-out line (claude-code.ts, cli-snapshot.ts), and which provider each name is.
-const SIGNED_OUT = /(Claude Code|ChatGPT|Gemini|opencode) isn't signed in/;
-const CLI_ID: Record<string, string> = { "Claude Code": "claude", ChatGPT: "codex", Gemini: "gemini", opencode: "opencode" };
+const SIGNED_OUT = /(Claude Code|ChatGPT|Gemini|opencode|Command Code) isn't signed in/;
+const CLI_ID: Record<string, string> = { "Claude Code": "claude", ChatGPT: "codex", Gemini: "gemini", opencode: "opencode", "Command Code": "commandcode" };
 const CLI_NAME = Object.fromEntries(Object.entries(CLI_ID).map(([name, id]) => [id, name]));
 
 // Sent with "Ask AI to sort these"; the chat bubble hides it (CategoryCheck.tsx).
