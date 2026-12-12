@@ -6,11 +6,12 @@ export type ModelOption = { id: string; label: string };
 export type ModelChoice = { provider: ProviderId; model: string | null };
 
 // Claude Code --model aliases. Each was run with `claude -p --model <alias>` on 2026-10-23 (an unknown alias errors).
+// The alias is what runs. The number in the label is the model each alias pointed to on 2026-12-12: update it when Anthropic ships a new one.
 export const CLAUDE_MODELS: ModelOption[] = [
-  { id: "opus", label: "Opus" },
-  { id: "sonnet", label: "Sonnet" },
-  { id: "haiku", label: "Haiku" },
-  { id: "fable", label: "Fable" },
+  { id: "opus", label: "Opus 5.5" },
+  { id: "sonnet", label: "Sonnet 5.5" },
+  { id: "haiku", label: "Haiku 5.5" },
+  { id: "fable", label: "Fable 5.2" },
 ];
 
 // OpenRouter's two routers, both listed with tool support on 2026-11-01. The free one is the default: it costs nothing.

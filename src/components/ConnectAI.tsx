@@ -11,7 +11,7 @@ import { OPENROUTER_FREE, type ModelChoice } from "@/lib/llm/models";
 
 const PLANS = ["claude", "codex", "gemini", "commandcode"], HERE = ["local", "opencode"];
 // Brand marks (Simple Icons; ChatGPT from LobeHub icons), on a white tile so dark marks show in dark mode.
-const LOGO: Record<string, string> = { claude: "claude", codex: "chatgpt", gemini: "gemini", local: "ollama", opencode: "opencode", openrouter: "openrouter" };
+const LOGO: Record<string, string> = { claude: "claude", codex: "chatgpt", gemini: "gemini", local: "ollama", opencode: "opencode", commandcode: "commandcode", openrouter: "openrouter" };
 const AiLogo = ({ id }: { id: string }) =>
   LOGO[id] ? <span className="size-9 shrink-0 rounded-xl bg-white grid place-items-center"><img src={`/logos/ai/${LOGO[id]}.svg`} alt="" className="size-5" /></span> : null;
 
