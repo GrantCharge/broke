@@ -169,3 +169,48 @@ export async function runOpencode(o: { system: string; tools: Tool[]; messages: 
       : "opencode couldn't answer that one. Try again in a moment.",
   );
 }
+
+// Command Code runs on the user's own plan (`command-code login`). Its tools can't be switched off by a flag, so broke
+// writes a deny-all rule to AGENT_DIR/.commandcode/settings.json before each turn: deny beats allow in every mode, and
+// dont-ask turns any other tool request into a no. Print mode also blocks writes and shell commands. Like Codex it answers
+// from the snapshot. Checked on 1.93.5: with this file it could not read a file in its own folder.
+export async function runCommandCode(o: { system: string; tools: Tool[]; messages: ChatMessage[]; emit: Emit; signal?: AbortSignal; model?: string | null }) {
+  const bin = findBin("command-code");
+  if (!bin) return o.emit("Command Code isn't installed. Open Setup (gear icon) to add it.");
+  if (o.messages.at(-1)?.images?.length) return o.emit("Command Code can't look at images in broke yet. Pick Claude to ask about a picture.");
+  mkdirSync(join(AGENT_DIR, ".commandcode"), { recursive: true });
+  writeFileSync(join(AGENT_DIR, ".commandcode", "settings.json"), JSON.stringify({ permissions: { deny: ["*"] } }));
+  let wrote = false;
+  let final = "";
+  let failed = "";
+  const { code, err } = await runCli(
+    bin,
+    [
+      "-p", await promptFor(o.system, o.tools, o.messages),
+      "--output-format", "json", "--no-session", "--safe-mode", "--no-skills", "--max-turns", "3",
+      "--skip-onboarding", "--no-auto-update", "--permission-mode", "dont-ask",
+      ...(o.model ? ["-m", o.model] : []),
+    ],
+    (line) => {
+      const ev = parse(line);
+      if (ev?.type === "event" && ev.event?.type === "text_delta" && ev.event.delta) {
+        o.emit(ev.event.delta);
+        wrote = true;
+      }
+      if (ev?.type === "result") {
+        if (ev.subtype === "success") final = ev.finalText ?? "";
+        else failed = JSON.stringify(ev).slice(0, 500);
+      }
+    },
+    o.signal,
+  );
+  if (!wrote && final) return o.emit(final);
+  if (wrote || o.signal?.aborted) return;
+  const why = failed || err;
+  console.error("[broke] command-code:", code, o.model, why);
+  o.emit(
+    /usage limit|rate limit|credits|429/i.test(why) ? "Command Code hit its usage limit. Pick another model or try again later."
+      : /auth|login|sign|unauthori[sz]ed|401/i.test(why) ? "Command Code isn't signed in. Run `command-code login` in Terminal, then try again."
+      : "Command Code couldn't answer that one. Try again in a moment.",
+  );
+}

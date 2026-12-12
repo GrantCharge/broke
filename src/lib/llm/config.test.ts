@@ -1,19 +1,20 @@
 // Run: node src/lib/llm/config.test.ts
 import assert from "node:assert/strict";
-import { configured, type CliState } from "./config.ts";
+import { commandCodeModels, configured, type CliState } from "./config.ts";
 
 const base: CliState = {
   claude: { installed: false, loggedIn: false },
   codex: { installed: false, loggedIn: false },
   gemini: { installed: false },
   opencode: { installed: false, models: [] },
+  commandcode: { installed: false, loggedIn: false, models: [] },
   local: { reachable: false, models: [] },
 };
 const get = (s: Partial<CliState> = {}, env: Record<string, string> = {}) =>
   Object.fromEntries(configured(env, { ...base, ...s }).map((p) => [p.id, p]));
 
 let p = get();
-assert.deepEqual(Object.values(p).map((x) => x.ready), [false, false, false, false, false]);
+assert.deepEqual(Object.values(p).map((x) => x.ready), [false, false, false, false, false, false]);
 assert.ok(p.claude.howTo?.some((h) => h.command === "claude"), "install steps include signing in");
 
 p = get({ claude: { installed: true, loggedIn: false } });
@@ -38,4 +39,26 @@ p = get({ opencode: { installed: true, models: ["opencode/glm-5.3-flash-free", "
 assert.equal(p.opencode.ready, true);
 assert.equal(p.opencode.model, "opencode/glm-5.3-flash-free", "first listed model is the default");
 assert.deepEqual(p.opencode.models.map((m) => m.id), ["opencode/glm-5.3-flash-free", "openrouter/qwen/qwen3-coder"]);
+p = get({ commandcode: { installed: true, loggedIn: false, models: ["deepseek/deepseek-v4-flash"] } });
+assert.equal(p.commandcode.ready, false, "Command Code: installed but signed out is not ready");
+assert.ok(p.commandcode.howTo?.some((h) => h.command === "command-code login"), "Command Code: sign in step");
+p = get({ commandcode: { installed: true, loggedIn: true, models: ["deepseek/deepseek-v4-flash", "meta/muse-ember-1.1:free"] } });
+assert.equal(p.commandcode.ready, true);
+assert.equal(p.commandcode.model, "deepseek/deepseek-v4-flash", "Command Code: default model first");
+assert.deepEqual(p.commandcode.models.map((m) => m.id), ["deepseek/deepseek-v4-flash", "meta/muse-ember-1.1:free"]);
+const ccList = `Available models     116 models
+
+Open Source
+
+deepseek/deepseek-v4.1-flash            V4.1 hybrid-attention reasoning (default)
+meta/muse-ember-1.1:free                free tier
+claude-sonnet-5-5                       Anthropic
+gpt-5.5                                 OpenAI
+
+Pass the full id, or just the short name after the last "/":
+cmd --model moonshotai/kimi-k2.5
+Docs:  https://commandcode.ai/docs/reference/cli/models
+Decision models (headless only)
+typesafe/jev  typed questions in, probabilities out`;
+assert.deepEqual(commandCodeModels(ccList), ["deepseek/deepseek-v4.1-flash", "meta/muse-ember-1.1:free", "claude-sonnet-5-5", "gpt-5.5"], "Command Code: ids only, no titles or decision models");
 console.log("config: ok");

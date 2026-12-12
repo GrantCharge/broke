@@ -12,7 +12,7 @@ export type RunArgs = {
   system: string;
   messages: ChatMessage[];
   emit: Emit;
-  /** The tool list for the runners that read one: codex, gemini, opencode, helper, and compat's default. */
+  /** The tool list for the runners that read one: codex, gemini, opencode, commandcode, helper, and compat's default. */
   tools: Tool[];
   /** The OpenAI-compatible runner's tool list. Defaults to `tools`. Check-ins and the plan pass an empty list:
    *  their facts are already in the prompt, and a tool loop there would differ from today. */
@@ -22,8 +22,8 @@ export type RunArgs = {
   mcpFile?: () => string | Promise<string>;
 };
 
-/** The six runners, as one slot each. Injectable so a test runs with no model call. */
-export type Runners = Record<"helper" | "claude" | "codex" | "gemini" | "opencode" | "compat", (args: RunArgs) => Promise<unknown>>;
+/** The seven runners, as one slot each. Injectable so a test runs with no model call. */
+export type Runners = Record<"helper" | "claude" | "codex" | "gemini" | "opencode" | "commandcode" | "compat", (args: RunArgs) => Promise<unknown>>;
 
 /** The id each runner answers to. `helper` is checked first, and `openrouter` and `local` both speak the OpenAI API. */
 const SLOT: Record<ProviderId, keyof Runners> = {
@@ -32,12 +32,13 @@ const SLOT: Record<ProviderId, keyof Runners> = {
   codex: "codex",
   gemini: "gemini",
   opencode: "opencode",
+  commandcode: "commandcode",
   local: "compat",
 };
 
 /** The real runners, loaded on first use so this module stays importable by plain `node`. */
 async function realRunners(): Promise<Runners> {
-  const [{ runViaHelper }, { runCodex, runGemini, runOpencode }, { runClaudeCode }, { runOpenAICompat }, { compatRun }] = await Promise.all([
+  const [{ runViaHelper }, { runCodex, runCommandCode, runGemini, runOpencode }, { runClaudeCode }, { runOpenAICompat }, { compatRun }] = await Promise.all([
     import("@/lib/llm/helper"),
     import("@/lib/llm/cli-snapshot"),
     import("@/lib/llm/claude-code"),
@@ -51,6 +52,7 @@ async function realRunners(): Promise<Runners> {
     codex: (a) => runCodex({ system: a.system, tools: a.tools, messages: a.messages, emit: a.emit, signal: a.signal }),
     gemini: (a) => runGemini({ system: a.system, tools: a.tools, messages: a.messages, emit: a.emit, signal: a.signal }),
     opencode: (a) => runOpencode({ system: a.system, tools: a.tools, messages: a.messages, emit: a.emit, signal: a.signal, model: a.provider.use ?? a.provider.model! }),
+    commandcode: (a) => runCommandCode({ system: a.system, tools: a.tools, messages: a.messages, emit: a.emit, signal: a.signal, model: a.provider.use }),
     compat: async (a) => runOpenAICompat({ ...(await compatRun(a.provider, a.userId)), label: a.provider.label, system: a.system, messages: a.messages, tools: a.compatTools ?? a.tools, emit: a.emit, signal: a.signal }),
   };
 }

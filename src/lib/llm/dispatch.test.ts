@@ -16,6 +16,7 @@ const runners = {
   codex: fake("codex"),
   gemini: fake("gemini"),
   opencode: fake("opencode"),
+  commandcode: fake("commandcode"),
   compat: fake("compat"),
 } as unknown as Runners;
 
@@ -55,7 +56,7 @@ await run({ ...base, provider: { ...provider("claude"), id: "made-up" as Provide
 assert.equal(only().name, "helper", "helper is checked before the id, as today");
 
 // 2. Each CLI id goes to its own runner.
-for (const id of ["claude", "codex", "gemini", "opencode"] as ProviderId[]) {
+for (const id of ["claude", "codex", "gemini", "opencode", "commandcode"] as ProviderId[]) {
   calls.length = 0;
   await run({ ...base, provider: provider(id) }, runners);
   assert.equal(only().name, id, `${id} goes to its own runner`);

@@ -17,6 +17,7 @@ export type CliState = {
   codex: { installed: boolean; loggedIn: boolean };
   gemini: { installed: boolean };
   opencode: { installed: boolean; models: string[] };
+  commandcode: { installed: boolean; loggedIn: boolean; models: string[] };
   local: { reachable: boolean; models: string[] };
 };
 
@@ -54,6 +55,13 @@ export function configured(env: Env, s: CliState): ProviderInfo[] {
         : !s.opencode.models.length ? [{ text: "Add a model provider, then come back", command: "opencode auth login" }] : undefined,
     },
     {
+      id: "commandcode", label: "Command Code", model: s.commandcode.models[0] ?? "Command Code", ready: s.commandcode.installed && s.commandcode.loggedIn,
+      reason: !s.commandcode.installed ? "Command Code isn't installed" : !s.commandcode.loggedIn ? "Run `command-code login` once to sign in" : undefined,
+      howTo: !s.commandcode.installed
+        ? [{ text: "Install Command Code", href: "https://commandcode.ai", command: "npm install -g command-code" }, { text: "Sign in with your Command Code plan", command: "command-code login" }]
+        : !s.commandcode.loggedIn ? [{ text: "Sign in with your Command Code plan, then come back", command: "command-code login" }] : undefined,
+    },
+    {
       id: "local", label: "Local model", model: localModel, ready: s.local.reachable && !!localModel,
       reason: !s.local.reachable ? "Ollama or LM Studio isn't running" : !localModel ? "No local model installed" : undefined,
       howTo: !s.local.reachable
@@ -66,9 +74,10 @@ export function configured(env: Env, s: CliState): ProviderInfo[] {
     codex: !s.codex.installed ? { found: "Not on this computer", action: "Install" } : !s.codex.loggedIn ? { found: "Installed, not signed in", action: "Sign in" } : { found: "Installed and signed in" },
     gemini: s.gemini.installed ? { found: "Installed" } : { found: "Not on this computer", action: "Install" },
     opencode: !s.opencode.installed ? { found: "Not on this computer", action: "Install" } : !s.opencode.models.length ? { found: "Installed, no models yet", action: "Add a model" } : { found: `Installed, ${s.opencode.models.length} models` },
+    commandcode: !s.commandcode.installed ? { found: "Not on this computer", action: "Install" } : !s.commandcode.loggedIn ? { found: "Installed, not signed in", action: "Sign in" } : { found: `Installed and signed in, ${s.commandcode.models.length} models` },
     local: !s.local.reachable ? { found: "Ollama or LM Studio isn't running", action: "Set up" } : !localModel ? { found: "Running, no model downloaded", action: "Download a model" } : { found: `Running ${localModel}` },
   };
-  return list.map((p) => ({ ...p, ...status[p.id], models: modelsFor(p.id, p.id === "opencode" ? s.opencode.models : s.local.models) }));
+  return list.map((p) => ({ ...p, ...status[p.id], models: modelsFor(p.id, p.id === "opencode" ? s.opencode.models : p.id === "commandcode" ? s.commandcode.models : s.local.models) }));
 }
 
 // The dev server's PATH may not include where these CLIs install, so check the usual spots too.
@@ -144,14 +153,41 @@ async function probeOpencode(): Promise<CliState["opencode"]> {
   return { installed: true, models: out.split("\n").map((l) => l.trim()).filter((l) => /^[\w.-]+\/[\w.:/-]+$/.test(l)) };
 }
 
+// Command Code: `status --json` says if it is signed in and which model is the default. The default goes first.
+async function probeCommandCode(): Promise<CliState["commandcode"]> {
+  const bin = findBin("command-code");
+  if (!bin) return { installed: false, loggedIn: false, models: [] };
+  const [status, list] = await Promise.all([run(bin, ["status", "--json"]), run(bin, ["--list-models"])]);
+  let loggedIn = false;
+  let first = "";
+  try {
+    const st = JSON.parse(status.out) as { authenticated?: boolean; model?: string };
+    loggedIn = !!st.authenticated;
+    first = st.model ?? "";
+  } catch {}
+  return { installed: true, loggedIn, models: [...new Set([first, ...commandCodeModels(list.out)].filter(Boolean))] };
+}
+
+// `--list-models` prints "id  description" rows under section titles. An id is lowercase and has two or more spaces
+// after it. "Decision models" give odds, not answers, so the list stops there.
+export function commandCodeModels(out: string) {
+  const ids: string[] = [];
+  for (const line of out.split("\n")) {
+    if (/^\s*Decision models/i.test(line)) break;
+    const m = /^\s*([a-z0-9][\w.:/-]*[a-z0-9])\s{2,}\S/.exec(line);
+    if (m) ids.push(m[1]);
+  }
+  return ids;
+}
+
 let cache: { at: number; value: ProviderInfo[] } | null = null;
 
 // Readiness for the chat panel and the setup page. Cached 30 s: each probe starts a CLI.
 // fresh: skip the cache, for "Check again" right after the user installs or signs in.
 export async function aiProviders(fresh = false): Promise<ProviderInfo[]> {
   if (!fresh && cache && Date.now() - cache.at < 30_000) return cache.value;
-  const [claude, codex, opencode, local] = await Promise.all([probeClaude(), probeCodex(), probeOpencode(), probeLocal()]);
-  const value = configured(process.env, { claude, codex, gemini: { installed: !!findBin("gemini") }, opencode, local });
+  const [claude, codex, opencode, commandcode, local] = await Promise.all([probeClaude(), probeCodex(), probeOpencode(), probeCommandCode(), probeLocal()]);
+  const value = configured(process.env, { claude, codex, gemini: { installed: !!findBin("gemini") }, opencode, commandcode, local });
   cache = { at: Date.now(), value };
   return value;
 }

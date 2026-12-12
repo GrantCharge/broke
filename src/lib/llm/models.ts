@@ -1,6 +1,6 @@
 // Which model answers: one saved choice per user (user_metadata.ai_model), used by chat, check-ins and the money plan.
 // Pure, no Node imports: the chat panel and Settings use it too. Run: node src/lib/llm/models.test.ts
-export type ProviderId = "openrouter" | "claude" | "codex" | "gemini" | "opencode" | "local";
+export type ProviderId = "openrouter" | "claude" | "codex" | "gemini" | "opencode" | "commandcode" | "local";
 export type ModelOption = { id: string; label: string };
 /** model null = the provider's own default. */
 export type ModelChoice = { provider: ProviderId; model: string | null };
@@ -23,9 +23,9 @@ export const OPENROUTER_MODELS: ModelOption[] = [
 /** The models a provider can run, besides its default. Codex and Gemini: default only (not installed here, flags unverified).
  * found: what the provider reported (the local server's models, or `opencode models`, open-source ones included). */
 export const modelsFor = (id: ProviderId, found: string[] = []): ModelOption[] =>
-  id === "claude" ? CLAUDE_MODELS : id === "openrouter" ? OPENROUTER_MODELS : id === "local" || id === "opencode" ? found.map((m) => ({ id: m, label: m })) : [];
+  id === "claude" ? CLAUDE_MODELS : id === "openrouter" ? OPENROUTER_MODELS : id === "local" || id === "opencode" || id === "commandcode" ? found.map((m) => ({ id: m, label: m })) : [];
 
-const PROVIDERS: ProviderId[] = ["openrouter", "claude", "codex", "gemini", "opencode", "local"];
+const PROVIDERS: ProviderId[] = ["openrouter", "claude", "codex", "gemini", "opencode", "commandcode", "local"];
 export function choiceOf(meta: Record<string, unknown> | null | undefined): ModelChoice | null {
   const c = meta?.ai_model as { provider?: unknown; model?: unknown } | undefined;
   if (!c || !PROVIDERS.includes(c.provider as ProviderId)) return null;

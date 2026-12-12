@@ -13,6 +13,8 @@ assert.equal(validModel(claude, "--dangerously-skip-permissions"), null, "only l
 assert.equal(validModel(modelsFor("codex"), "gpt-5"), null, "Codex: default only");
 assert.equal(validModel(modelsFor("opencode", ["opencode/big-pickle"]), "opencode/big-pickle"), "opencode/big-pickle");
 assert.equal(validModel(modelsFor("opencode", ["opencode/big-pickle"]), "--auto"), null, "opencode: only listed models");
+assert.equal(validModel(modelsFor("commandcode", ["meta/muse-ember-1.1:free"]), "meta/muse-ember-1.1:free"), "meta/muse-ember-1.1:free");
+assert.equal(validModel(modelsFor("commandcode", ["meta/muse-ember-1.1:free"]), "--yolo"), null, "Command Code: only listed models");
 assert.deepEqual(modelsFor("local", ["llama3.1"]), [{ id: "llama3.1", label: "llama3.1" }]);
 
 assert.equal(isSmall("claude", "haiku"), true);

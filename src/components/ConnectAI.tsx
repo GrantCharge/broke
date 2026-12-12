@@ -9,7 +9,7 @@ import { saveChoice, SetupCard, type Provider } from "@/components/Assistant";
 import { Dropdown } from "@/components/Dropdown";
 import { OPENROUTER_FREE, type ModelChoice } from "@/lib/llm/models";
 
-const PLANS = ["claude", "codex", "gemini"], HERE = ["local", "opencode"];
+const PLANS = ["claude", "codex", "gemini", "commandcode"], HERE = ["local", "opencode"];
 // Brand marks (Simple Icons; ChatGPT from LobeHub icons), on a white tile so dark marks show in dark mode.
 const LOGO: Record<string, string> = { claude: "claude", codex: "chatgpt", gemini: "gemini", local: "ollama", opencode: "opencode", openrouter: "openrouter" };
 const AiLogo = ({ id }: { id: string }) =>
@@ -109,13 +109,13 @@ export function ConnectAI({ initial, choice: saved, hosted, connected, failed }:
               </div>
             </div>
           )}
-          <p className="text-xs text-muted">AI only answers while that command is running. Claude and opencode run with every tool off. ChatGPT and Gemini only work when broke runs on your own computer.</p>
+          <p className="text-xs text-muted">AI only answers while that command is running. Claude and opencode run with every tool off. ChatGPT, Gemini and Command Code only work when broke runs on your own computer.</p>
         </section>
       )}
       {!hosted && (
         <>
           <section className="card p-6 space-y-2">
-            <h2 className="card-title">Already pay for Claude, ChatGPT or Gemini?</h2>
+            <h2 className="card-title">Already pay for Claude, ChatGPT, Gemini or Command Code?</h2>
             <p className="text-sm text-muted">Use that plan, at no extra cost. broke checked this computer, and pressing a button opens Terminal for you.</p>
             <ul className="pt-1">{group(PLANS)}</ul>
           </section>
