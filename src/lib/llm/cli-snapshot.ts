@@ -9,6 +9,7 @@ import { AGENT_DIR, cleanEnv, guard } from "@/lib/llm/claude-code";
 import { userTz } from "@/lib/data";
 import { todayIn } from "@/lib/format";
 import { findBin, opencodeEnv } from "@/lib/llm/config";
+import { PICTURE_LINE, pictureRefusal } from "@/lib/pictures";
 import type { ChatMessage, Emit, Tool } from "@/lib/llm/shared";
 
 // ChatGPT (Codex CLI) and Gemini CLI run on the user's own plan too. Neither gets broke's MCP tools or a token:
@@ -34,7 +35,7 @@ async function snapshot(tools: Tool[]) {
 export const promptFor = async (system: string, tools: Tool[], messages: ChatMessage[]) =>
   `${system}\nYou can't look anything else up: answer only from the data below, and say so if it isn't there.\n\n# The user's data\n${await snapshot(tools)}\n\n# Chat\n${messages
     .map((m) => `${m.role === "user" ? "User" : "You"}: ${m.content}`)
-    .join("\n")}\nYou:`;
+    .join("\n")}${messages.at(-1)?.images?.length ? `\n${PICTURE_LINE}` : ""}\nYou:`;
 
 function runCli(bin: string, args: string[], onLine: (line: string) => void, signal?: AbortSignal, env = cleanEnv(), onErr?: (text: string) => void): Promise<{ code: number | null; err: string }> {
   mkdirSync(AGENT_DIR, { recursive: true });
@@ -113,7 +114,10 @@ export async function runCodex(o: { system: string; tools: Tool[]; messages: Cha
 export async function runGemini(o: { system: string; tools: Tool[]; messages: ChatMessage[]; emit: Emit; signal?: AbortSignal }) {
   const bin = findBin("gemini");
   if (!bin) return o.emit("Gemini CLI isn't installed. Open Setup (gear icon) to add it.");
-  if (o.messages.at(-1)?.images?.length) return o.emit("Gemini can't look at images in broke yet. Pick Claude to ask about a picture.");
+  if (o.messages.at(-1)?.images?.length) {
+    const note = pictureRefusal({ provider: "gemini", helper: false, helperSendsPictures: false });
+    if (note) return o.emit(note);
+  }
   let out = "";
   const { code, err } = await runCli(bin, ["-p", await promptFor(o.system, o.tools, o.messages), "--output-format", "json", "--approval-mode", "plan", "--skip-trust"], (line) => (out += line + "\n"), o.signal);
   // Temporary chat: Gemini CLI has no flag to skip saving, so remove what it keeps for this folder (keyed by a hash of the path).
@@ -177,7 +181,10 @@ export async function runOpencode(o: { system: string; tools: Tool[]; messages: 
 export async function runCommandCode(o: { system: string; tools: Tool[]; messages: ChatMessage[]; emit: Emit; signal?: AbortSignal; model?: string | null }) {
   const bin = findBin("command-code");
   if (!bin) return o.emit("Command Code isn't installed. Open Setup (gear icon) to add it.");
-  if (o.messages.at(-1)?.images?.length) return o.emit("Command Code can't look at images in broke yet. Pick Claude to ask about a picture.");
+  if (o.messages.at(-1)?.images?.length) {
+    const note = pictureRefusal({ provider: "commandcode", helper: false, helperSendsPictures: false });
+    if (note) return o.emit(note);
+  }
   mkdirSync(join(AGENT_DIR, ".commandcode"), { recursive: true });
   writeFileSync(join(AGENT_DIR, ".commandcode", "settings.json"), JSON.stringify({ permissions: { deny: ["*"] } }));
   let wrote = false;

@@ -2,7 +2,8 @@
 // through Claude Code, opencode or Command Code with every tool off, in an empty folder, and sends back the text. Your AI login never
 // leaves this computer. Usage: node broke-connect.cjs <your site> [one-time code]. Ctrl+C stops it.
 const { spawn, execFile } = require("node:child_process");
-const { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } = require("node:fs");
+const { randomUUID } = require("node:crypto");
+const { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
 const { homedir } = require("node:os");
 const { join } = require("node:path");
 
@@ -59,23 +60,83 @@ function commandCodeModels(out) {
 
 const safeModel = (m) => (typeof m === "string" && /^[\w][\w.:/-]*$/.test(m) ? m : null);
 
+// Pictures on this question only. Same checks as src/lib/pictures.ts. Never logged.
+function cleanImages(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const i of raw) {
+    if (!i || typeof i.mime !== "string" || typeof i.data !== "string") continue;
+    if (!/^image\/(png|jpeg|webp|gif)$/.test(i.mime)) continue;
+    if (i.data.length > 2_000_000 || i.data.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(i.data)) continue;
+    out.push({ mime: i.mime, data: i.data });
+    if (out.length === 4) break;
+  }
+  return out;
+}
+
+const IMAGE_EXT = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif" };
+
+// 0600 files for a CLI that takes paths. Removed when the question ends.
+function writeImages(images) {
+  if (!images.length) return { paths: [], cleanup() {} };
+  const dir = join(WORK, "uploads", randomUUID());
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const paths = images.map((i, n) => {
+    const file = join(dir, `image-${n + 1}.${IMAGE_EXT[i.mime] || "img"}`);
+    writeFileSync(file, Buffer.from(i.data, "base64"), { mode: 0o600 });
+    return file;
+  });
+  return { paths, cleanup() { rmSync(dir, { recursive: true, force: true }); } };
+}
+
+function claudeImageInput(text, images) {
+  return JSON.stringify({
+    type: "user",
+    message: {
+      role: "user",
+      content: [
+        { type: "text", text },
+        ...images.map((i) => ({ type: "image", source: { type: "base64", media_type: i.mime, data: i.data } })),
+      ],
+    },
+  }) + "\n";
+}
+
 // Runs one question. onText gets the answer as it comes. Resolves true if there was an answer.
+// Tools stay off. A picture goes in on stdin as a stream-json message, not as a file the model can be told to open.
 function runClaude(job, onText, stop) {
   const model = safeModel(job.model);
-  const args = ["-p", "--output-format", "text", "--no-session-persistence", "--restricted", "--tools", "", "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}', "--permission-mode", "dontAsk", ...(model ? ["--model", model] : [])];
+  const images = cleanImages(job.images);
+  const locked = ["--no-session-persistence", "--restricted", "--tools", "", "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}', "--permission-mode", "dontAsk", ...(model ? ["--model", model] : [])];
+  const args = images.length
+    ? ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", ...locked]
+    : ["-p", "--output-format", "text", ...locked];
   const child = spawn(findBin("claude"), args, { cwd: WORK, env, stdio: ["pipe", "pipe", "ignore"] });
   stop(() => child.kill());
-  child.stdin.end(job.prompt);
+  child.stdin.end(images.length ? claudeImageInput(job.prompt, images) : job.prompt);
   let wrote = false;
-  child.stdout.on("data", (d) => { wrote = true; onText(d.toString()); });
+  let buf = "";
+  child.stdout.on("data", (d) => {
+    if (!images.length) { wrote = true; onText(d.toString()); return; }
+    buf += d.toString();
+    let nl;
+    while ((nl = buf.indexOf("\n")) >= 0) {
+      let ev = null;
+      try { ev = JSON.parse(buf.slice(0, nl)); } catch {}
+      buf = buf.slice(nl + 1);
+      const e = ev?.type === "stream_event" ? ev.event : null;
+      if (e?.type === "content_block_delta" && e.delta?.type === "text_delta" && e.delta.text) { wrote = true; onText(e.delta.text); }
+    }
+  });
   return new Promise((res) => child.on("close", (c) => res(wrote && c === 0)));
 }
 
 function runOpencode(job, onText, stop) {
   const model = safeModel(job.model);
   if (!model) return Promise.resolve(false);
-  const child = spawn(findBin("opencode"), ["run", job.prompt, "--format", "json", "--print-logs", "--log-level", "ERROR", "-m", model], { cwd: WORK, env: OPENCODE_ENV, stdio: ["ignore", "pipe", "pipe"] });
-  stop(() => child.kill());
+  const files = writeImages(cleanImages(job.images));
+  const child = spawn(findBin("opencode"), ["run", job.prompt, "--format", "json", "--print-logs", "--log-level", "ERROR", "-m", model, ...files.paths.flatMap((p) => ["-f", p])], { cwd: WORK, env: OPENCODE_ENV, stdio: ["ignore", "pipe", "pipe"] });
+  stop(() => { files.cleanup(); child.kill(); });
   let wrote = false, buf = "";
   // A rate limit or sign-in error: opencode would wait forever, so stop it and say why.
   child.stderr.on("data", (d) => {
@@ -95,7 +156,7 @@ function runOpencode(job, onText, stop) {
       if (ev?.type === "step_finish" && ev.part?.reason !== "tool-calls") child.kill(); // opencode doesn't exit by itself
     }
   });
-  return new Promise((res) => child.on("close", () => res(wrote)));
+  return new Promise((res) => child.on("close", () => { files.cleanup(); res(wrote); }));
 }
 
 // Command Code has no flag to switch its tools off. So before each question the helper writes a rule that denies every
@@ -146,7 +207,7 @@ async function main() {
   for (;;) {
     let job = null;
     try {
-      const res = await post("poll", { clis });
+      const res = await post("poll", { clis, pictures: true });
       if (res.status === 403) { console.error("This helper was replaced. Get a new command from Connect your AI."); process.exit(1); }
       if (res.ok) job = (await res.json()).job;
     } catch { /* offline for a moment: try again */ }

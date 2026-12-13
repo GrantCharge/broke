@@ -4,6 +4,7 @@ import { categoryKey, plaid, PLAID_COUNTRIES } from "@/lib/plaid";
 import { akahuTokens } from "@/lib/providers";
 import { akahuAccounts, akahuTransactions, toAccount, toTxn } from "@/lib/providers/akahu";
 import { feedData, isFeed, type FeedAccount, type FeedId, type FeedTxn } from "@/lib/providers/feeds";
+import { duplicateMarks, type Incoming } from "@/lib/receipt-review";
 import { applyRules, RULE_COLS, type Rule } from "@/lib/rules";
 import { pairTransfers } from "@/lib/transfers";
 import { createAdminClient } from "@/utils/supabase/admin";
@@ -16,6 +17,18 @@ export const ITEM_COLS = "id, user_id, access_token, cursor, provider";
 // The made-up bank (api/demo-bank) has nothing to fetch.
 export const DEMO_TOKEN = "access-sandbox-demo-";
 export const syncItem = (item: Item) => item.access_token?.startsWith(DEMO_TOKEN) ? Promise.resolve({ added: 0, modified: 0, removed: 0 }) : (item.provider === "akahu" ? syncAkahu(item) : isFeed(item.provider) ? syncFeed(item, item.provider) : syncPlaid(item as PlaidItem));
+
+// A fresh bank row that matches spending filed from an approved receipt is marked, not counted again.
+// A failure here still lets the sync finish: the row is saved without the mark.
+async function duplicateOfFresh(userId: string, rows: Incoming[]) {
+  if (!rows.length) return new Map<string, string>();
+  try {
+    return await duplicateMarks(userId, rows);
+  } catch (e) {
+    console.error("[broke] duplicate:", e instanceof Error ? e.message.slice(0, 200) : "error");
+    return new Map<string, string>();
+  }
+}
 
 // Pulls accounts, transactions (cursor-based), recurring streams and investment holdings for one Plaid item.
 async function syncPlaid(item: PlaidItem) {
@@ -110,6 +123,10 @@ async function syncPlaid(item: PlaidItem) {
   }
   const carried = added.filter((t) => t.pending_transaction_id && fromPending.has(t.pending_transaction_id));
   const fresh = added.filter((t) => !carried.includes(t));
+  const marks = await duplicateOfFresh(item.user_id, fresh.flatMap((t) => {
+    const account = accountId.get(t.account_id);
+    return account ? [{ key: t.transaction_id, accountId: account, date: t.date, amount: t.amount, name: t.name, merchant: t.merchant_name ?? null }] : [];
+  }));
   for (const c of chunks(carried)) {
     const { error } = await db.from("transactions").upsert(c.map((t) => ({ ...row(t), ...fromPending.get(t.pending_transaction_id!)! })), { onConflict: "plaid_transaction_id" });
     if (error) throw error;
@@ -121,7 +138,8 @@ async function syncPlaid(item: PlaidItem) {
         // Every row sets the same columns: a batch with mixed keys would null out "ignored" (NOT NULL).
         // row(t): broke's account id and the date, for account and day rules.
         const r = applyRules((rules ?? []) as Rule[], row(t));
-        return { ...row(t), category_id: r.category_id ?? toCat(t.personal_finance_category), custom_name: r.custom_name ?? null, ignored: r.ignored ?? false, tags: r.tags ?? [] };
+        const dup = marks.get(t.transaction_id) ?? null;
+        return { ...row(t), category_id: r.category_id ?? toCat(t.personal_finance_category), custom_name: r.custom_name ?? null, ignored: dup ? true : (r.ignored ?? false), duplicate_of: dup, tags: r.tags ?? [] };
       }), { onConflict: "plaid_transaction_id" });
     if (error) throw error;
   }
@@ -390,13 +408,18 @@ async function saveFeed(item: Item, accounts: FeedAccount[] | ReturnType<typeof 
   }
   const fresh = txns.filter((t) => !known.has(t.plaid_transaction_id));
   const seen = txns.filter((t) => known.has(t.plaid_transaction_id));
+  const marks = await duplicateOfFresh(item.user_id, fresh.flatMap((t) => {
+    const account = accountId.get(t.account_ref);
+    return account ? [{ key: t.plaid_transaction_id, accountId: account, date: t.date, amount: t.amount, name: t.name, merchant: t.merchant_name }] : [];
+  }));
   const { data: rules } = await db.from("rules").select(RULE_COLS).eq("user_id", item.user_id).order("created_at", { ascending: false });
   const { data: other } = await db.from("categories").select("id").is("user_id", null).eq("key", "OTHER").maybeSingle();
   for (const c of chunks(fresh)) {
     const { error } = await db.from("transactions").insert(c.map((t) => {
       const r = applyRules((rules ?? []) as Rule[], row(t));
+      const dup = marks.get(t.plaid_transaction_id) ?? null;
       // No category we can map with confidence: money out is Other, money in stays blank (counts as income).
-      return { ...row(t), category_id: r.category_id ?? (t.amount > 0 ? other?.id ?? null : null), custom_name: r.custom_name ?? null, ignored: r.ignored ?? false, tags: r.tags ?? [] };
+      return { ...row(t), category_id: r.category_id ?? (t.amount > 0 ? other?.id ?? null : null), custom_name: r.custom_name ?? null, ignored: dup ? true : (r.ignored ?? false), duplicate_of: dup, tags: r.tags ?? [] };
     }));
     if (error) throw error;
   }

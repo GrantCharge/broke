@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { cleanEnv, findBin } from "@/lib/llm/config";
 
 export { cleanEnv };
+import { claudeImageInput } from "@/lib/pictures";
 import type { ChatMessage, Emit } from "@/lib/llm/shared";
 
 // Claude via the user's own Claude Code login (their plan's allowance, not API billing).
@@ -73,9 +74,7 @@ export async function runClaudeCode(o: { messages: ChatMessage[]; mcpFile?: stri
   }
   // With images, the turn goes in on stdin as a stream-json message (text + base64 image blocks); -p alone takes text only.
   const images = o.messages.at(-1)?.images ?? [];
-  const input = images.length
-    ? JSON.stringify({ type: "user", message: { role: "user", content: [{ type: "text", text: transcript(o.messages) }, ...images.map((i) => ({ type: "image", source: { type: "base64", media_type: i.mime, data: i.data } }))] } }) + "\n"
-    : null;
+  const input = images.length ? claudeImageInput(transcript(o.messages), images) : null;
   const args = [...(input ? ["-p", "--input-format", "stream-json"] : ["-p", transcript(o.messages)]), "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--no-session-persistence", ...(o.model ? ["--model", o.model] : []), ...lockdownArgs(o.mcpFile, { text: o.system })];
   mkdirSync(AGENT_DIR, { recursive: true });
 

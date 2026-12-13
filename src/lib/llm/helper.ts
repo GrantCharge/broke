@@ -3,6 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { promptFor } from "@/lib/llm/cli-snapshot";
 import type { ProviderInfo } from "@/lib/llm/config";
 import { modelsFor, type ProviderId } from "@/lib/llm/models";
+import { jobImages, pictureRefusal } from "@/lib/pictures";
 import type { ChatMessage, Emit, Tool } from "@/lib/llm/shared";
 import { createAdminClient } from "@/utils/supabase/admin";
 
@@ -52,14 +53,16 @@ export async function helperProviders(userId: string): Promise<ProviderInfo[]> {
   }));
 }
 
-/** The next question for this person's helper, claimed so it's only run once. Also clears anything left behind. */
-export async function nextJob(userId: string, clis: HelperCli[]) {
+/** The next question for this person's helper, claimed so it's only run once. Also clears anything left behind.
+ *  pictures: the connect script can pass a picture through to Claude or opencode. An older script leaves this false.
+ *  Image bytes are returned to that script and cleared on the row in the same claim, so they are not kept. */
+export async function nextJob(userId: string, clis: HelperCli[], pictures = false) {
   const db = createAdminClient();
-  await db.from("ai_helpers").update({ clis: clis.filter((c) => HELPER_CLIS.includes(c.id)), last_seen: new Date().toISOString() }).eq("user_id", userId);
+  await db.from("ai_helpers").update({ clis: clis.filter((c) => HELPER_CLIS.includes(c.id)), pictures, last_seen: new Date().toISOString() }).eq("user_id", userId);
   await db.from("ai_jobs").delete().eq("user_id", userId).lt("created_at", new Date(Date.now() - 10 * 60_000).toISOString());
-  const { data: job } = await db.from("ai_jobs").select("id, provider, model, prompt").eq("user_id", userId).eq("status", "pending").order("created_at").limit(1).maybeSingle();
+  const { data: job } = await db.from("ai_jobs").select("id, provider, model, prompt, images").eq("user_id", userId).eq("status", "pending").order("created_at").limit(1).maybeSingle();
   if (!job) return null;
-  const { data: claimed } = await db.from("ai_jobs").update({ status: "running" }).eq("id", job.id).eq("status", "pending").select("id").maybeSingle();
+  const { data: claimed } = await db.from("ai_jobs").update({ status: "running", images: null }).eq("id", job.id).eq("status", "pending").select("id").maybeSingle();
   return claimed ? job : null;
 }
 
@@ -73,10 +76,18 @@ export async function addAnswer(userId: string, id: string, text: string, status
 }
 
 export async function runViaHelper(o: { userId: string; provider: ProviderId; model?: string; system: string; tools: Tool[]; messages: ChatMessage[]; emit: Emit; signal?: AbortSignal }) {
-  if (o.messages.at(-1)?.images?.length) return o.emit("broke can't send pictures to your computer yet. Ask without the picture.");
   const db = createAdminClient();
-  const { data: job, error } = await db.from("ai_jobs").insert({ user_id: o.userId, provider: o.provider, model: o.model ?? null, prompt: await promptFor(o.system, o.tools, o.messages) }).select("id").single();
-  if (error) throw error;
+  const pics = jobImages(o.messages.at(-1)?.images);
+  if (pics.length) {
+    const { data: helper } = await db.from("ai_helpers").select("pictures").eq("user_id", o.userId).maybeSingle();
+    const note = pictureRefusal({ provider: o.provider, helper: true, helperSendsPictures: helper?.pictures === true });
+    if (note) return o.emit(note);
+  }
+  const { data: job, error } = await db.from("ai_jobs").insert({ user_id: o.userId, provider: o.provider, model: o.model ?? null, prompt: await promptFor(o.system, o.tools, o.messages), ...(pics.length ? { images: pics } : {}) }).select("id").single();
+  if (error) {
+    console.error("[broke] helper job:", error.code);
+    return o.emit("\n\nSomething went wrong starting the AI session. Try again in a moment.");
+  }
   const start = Date.now();
   let sent = 0;
   try {
