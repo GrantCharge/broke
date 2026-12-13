@@ -3,6 +3,8 @@ import { randomBytes } from "node:crypto";
 import { createClient, type SupabaseClient, type User } from "@supabase/supabase-js";
 import { createAdminClient } from "@/utils/supabase/admin";
 
+export { isLocalRequest } from "@/lib/llm/local-request";
+
 // Tokens that let a CLI session's broke MCP server read one user's data (via /api/agent/*), and nothing else.
 // Each token holds the agent's OWN Supabase session (minted with a magic-link exchange), so refreshing it never
 // rotates the browser's refresh token. Memory only: a server restart revokes every token. Never logged.
@@ -45,4 +47,36 @@ export async function agentClient(token: string | null): Promise<{ supabase: Sup
   return { supabase, user: data.user };
 }
 
-export const isLocalRequest = (request: Request) => ["localhost", "127.0.0.1", "[::1]"].includes(new URL(request.url).hostname);
+// A Supabase client for one user (RLS and auth.uid() apply), for a personal access token.
+// The session lives in memory only, like an agent token, and is checked against that user id.
+type Session = { access_token: string; refresh_token: string; expires: number };
+const sessions = ((globalThis as unknown as { __brokeMcpSessions?: Map<string, Session> }).__brokeMcpSessions ??= new Map<string, Session>());
+
+async function mintSession(email: string) {
+  const { data, error } = await createAdminClient().auth.admin.generateLink({ type: "magiclink", email });
+  if (error || !data.properties?.hashed_token) return null;
+  const supabase = anon();
+  const { data: v, error: ve } = await supabase.auth.verifyOtp({ type: "magiclink", token_hash: data.properties.hashed_token });
+  if (ve || !v.session || !v.user) return null;
+  return { supabase, session: v.session, user: v.user };
+}
+
+export async function openUserClient(userId: string): Promise<{ supabase: SupabaseClient; user: User } | null> {
+  const cached = sessions.get(userId);
+  if (cached && cached.expires > Date.now()) {
+    const supabase = anon();
+    const { data, error } = await supabase.auth.setSession({ access_token: cached.access_token, refresh_token: cached.refresh_token });
+    if (!error && data.session && data.user?.id === userId) {
+      cached.access_token = data.session.access_token;
+      cached.refresh_token = data.session.refresh_token;
+      return { supabase, user: data.user };
+    }
+    sessions.delete(userId);
+  }
+  const { data: got, error: ge } = await createAdminClient().auth.admin.getUserById(userId);
+  if (ge || !got.user?.email) return null;
+  const minted = await mintSession(got.user.email);
+  if (!minted || minted.user.id !== userId) return null;
+  sessions.set(userId, { access_token: minted.session.access_token, refresh_token: minted.session.refresh_token, expires: Date.now() + DAY });
+  return { supabase: minted.supabase, user: minted.user };
+}

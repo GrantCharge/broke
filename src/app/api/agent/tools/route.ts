@@ -3,7 +3,9 @@ import { agentClient, isLocalRequest } from "@/lib/llm/agent-auth";
 import { aiAllowed } from "@/lib/llm/gate";
 import { makeTools } from "@/lib/llm/shared";
 
-// Called only by scripts/broke-mcp.mjs (spawned by a broke Claude Code session) with its agent token. Localhost only.
+// Called only by scripts/broke-mcp.mjs (spawned by a broke Claude Code session) with its agent token.
+// Local only: isLocalRequest checks the Host header. request.url is the bind address, which is not loopback
+// behind Docker, so that check used to return 403 here.
 // Claude Code is a cloud model, so these are always the summary tools, and nothing at all in Off mode.
 async function auth(request: Request) {
   if (!isLocalRequest(request)) return null;

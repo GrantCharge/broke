@@ -20,6 +20,7 @@ This is Grant Charge's fork of [nextwork-projects/broke](https://github.com/next
 - **Favourites.** Press the star on a model to add it to Favourites. Favourites show at the top of the model list.
 - **The saved model wins.** Chat always uses the model saved in Settings, so a free model cannot change back to the paid router.
 - **One dispatch module.** Every model call goes through `src/lib/llm/dispatch.ts`, with tests.
+- **Outside assistant.** Settings can create a personal access token. A remote MCP client reads the same summaries as Ask broke, and cannot change anything.
 
 **App**
 - **Installable.** broke is a web app you can add to your home screen (a PWA). It keeps only build files and icons offline, never your pages or bank data.
@@ -39,6 +40,26 @@ Start it with `BROKE_REPO=https://github.com/GrantCharge/broke.git broke`, or se
 ### Self-hosting on a VPS
 
 This fork also runs as a Docker Compose project on a VPS, behind Traefik with a Let's Encrypt certificate. The container uses the `node:22-bookworm` image. On start it fetches the commit in `BROKE_COMMIT`, runs `npm ci` and `npm run build`, then `next start`. To ship a new version, change `BROKE_COMMIT` to the new commit and deploy the project again. Secrets (`SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_DB_URL`) go in the project's environment, never in the compose file. Set `BROKE_HOSTED=1`, `BROKE_ORIGIN` to the site address, and `BROKE_NO_AUTO_UPDATE=1`.
+
+### Outside assistant (MCP)
+
+An assistant you run (for example Grok) can read your data over MCP. It gets the same summary tools as Ask broke: rounded amounts and placeholder names. It cannot change anything. Full detail stays on a local model. If AI is off in Settings, the token is refused.
+
+1. Sign in on your site.
+2. Open Settings, then AI assistant, then Outside assistant.
+3. Name the token and press Create. Copy it. broke stores only a hash, and the token is not shown again.
+4. In the assistant, set the MCP server to your site:
+
+```text
+URL: https://your-site.example/api/mcp
+Header: Authorization: Bearer broke_...
+```
+
+The client must send `Accept: application/json, text/event-stream` and `Content-Type: application/json`. That is the Streamable HTTP rule. Responses are JSON, so Traefik does not have to stream them. Traefik forwards the Authorization header. One server process allows 60 calls a minute per token. Bad tokens are slowed down. Each call is logged as token id, tool name, and time, for 30 days. The log has no amounts or names.
+
+To ship this: set `BROKE_COMMIT` to the new commit and redeploy, the same as any other version. On start, broke applies `supabase/migrations/0033_mcp_tokens.sql` when `SUPABASE_DB_URL` is set. You can also run `npm run migrate` in the container. There is no new environment variable. Then create a token in Settings.
+
+Ask broke's own tools stay on this machine. They check the Host header, not the request URL. Next builds that URL from the address the process listens on, which is not localhost in Docker, and that used to return 403.
 
 ## Run it on your computer
 
