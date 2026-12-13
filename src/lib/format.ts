@@ -82,6 +82,7 @@ export const FREQ_PER_MONTH: Record<string, number> = {
   BIWEEKLY: 26 / 12,
   SEMI_MONTHLY: 2,
   MONTHLY: 1,
+  QUARTERLY: 1 / 3,
   ANNUALLY: 1 / 12,
 };
 export const FREQ_LABEL: Record<string, string> = {
@@ -89,6 +90,7 @@ export const FREQ_LABEL: Record<string, string> = {
   BIWEEKLY: "Every 2 weeks",
   SEMI_MONTHLY: "Twice a month",
   MONTHLY: "Monthly",
+  QUARTERLY: "Quarterly",
   ANNUALLY: "Yearly",
   UNKNOWN: "Irregular",
 };

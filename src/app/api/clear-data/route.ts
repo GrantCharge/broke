@@ -7,7 +7,8 @@ import { createClient } from "@/utils/supabase/server";
 // Settings, Database, "Clear my data": the signed-in user's money data, and nobody else's. Bank connections are revoked
 // at Plaid first, then deleted (accounts, transactions, bills and holdings cascade). Sign-in, profile answers, categories
 // and the AI connection stay, so they can link again or use a test bank straight away.
-const TABLES = ["accounts", "transactions", "recurring", "budgets", "rules", "plans", "checkins", "chat_threads", "bookmarks"];
+// mcp_writes is last: deleting a filed row records an undo, and this then clears that ledger too.
+const TABLES = ["accounts", "transactions", "recurring", "receipts", "budgets", "rules", "plans", "checkins", "chat_threads", "bookmarks", "mcp_writes"];
 
 export async function POST(request: Request) {
   const { data: { user } } = await (await createClient()).auth.getUser();

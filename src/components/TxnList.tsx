@@ -30,7 +30,7 @@ export function TxnList({ txns, today }: { txns: Txn[]; today: string }) {
           {list.map((t) => (
             <Link key={t.id} href={`/transactions?q=${encodeURIComponent(displayName(t))}`} className="flex items-center gap-4 px-4 @lg:px-6 py-3 border-b border-line last:border-0 row-hover group">
               <Merchant name={displayName(t)} logo={t.logo_url} color={t.category?.color} icon={t.category?.icon} />
-              <span className="flex-1 min-w-0 truncate">{displayName(t)}{t.pending && <span className="text-xs text-muted"> · Pending</span>}{pairs.to.has(t.id) && <span className="text-xs text-muted"> · To {pairs.to.get(t.id)}</span>}</span>
+              <span className="flex-1 min-w-0 truncate">{displayName(t)}{t.pending && <span className="text-xs text-muted"> · Pending</span>}{t.assistant_name && <span className="text-xs text-muted"> · Outside assistant</span>}{pairs.to.has(t.id) && <span className="text-xs text-muted"> · To {pairs.to.get(t.id)}</span>}</span>
               <span className="hidden @lg:block"><CategoryIcon icon={t.category?.icon} color={t.category?.color} /></span>
               <span className={`w-24 text-right tabular font-medium ${t.amount < 0 ? "text-good" : ""}`}>{signed(t.amount, t.currency)}</span>
               <span className="size-8 rounded-full border border-line hidden @lg:grid place-items-center text-muted transition-all duration-150 group-hover:border-ink group-hover:text-ink group-hover:translate-x-0.5"><ChevronRight size={16} /></span>

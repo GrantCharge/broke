@@ -9,6 +9,7 @@ import { Merchant } from "@/components/Merchant";
 import { Modal } from "@/components/Modal";
 import { categoryOptions, emptyRule, RuleDialog, type Draft } from "@/components/RuleForm";
 import { TagButton, TagChip, TagEditor } from "@/components/Tags";
+import { RemoveAssistant } from "@/components/AssistantItems";
 import { toast } from "@/components/Toast";
 import type { Category, Txn } from "@/lib/data";
 import { displayName } from "@/lib/format";
@@ -17,7 +18,9 @@ import { useMoney } from "@/components/Money";
 
 type Patch = Partial<Pick<Txn, "category_id" | "note" | "ignored" | "tags">> & { checked_at?: string };
 
-export function TxnRow({ t, cats, allTags = [], to }: { t: Txn; cats: Category[]; allTags?: string[]; to?: string }) {
+type Filed = { id: string; file: boolean; assistant_name: string };
+
+export function TxnRow({ t, cats, allTags = [], to, receipts = [] }: { t: Txn; cats: Category[]; allTags?: string[]; to?: string; receipts?: Filed[] }) {
   const { dayLabel, dateLabel, signed } = useMoney();
   const router = useRouter();
   const [ignored, setIgnored] = useState(t.ignored);
@@ -30,6 +33,7 @@ export function TxnRow({ t, cats, allTags = [], to }: { t: Txn; cats: Category[]
   const name = displayName(t);
   // A partner's shared row is read-only here: RLS lets you see it, not change it.
   const mine = !t.account?.owner_label;
+  const filed = t.assistant_name ? `Added by outside assistant (${t.assistant_name})` : mine ? "Added by you" : `Added by ${t.account?.owner_label}`;
   const cat = cats.find((c) => c.id === catId);
   const label = (id: string) => cats.find((c) => c.id === id)?.label ?? "Uncategorized";
   const options = [{ value: "", label: "Uncategorized", icon: <CategoryIcon size={26} /> }, ...categoryOptions(cats)];
@@ -111,7 +115,14 @@ export function TxnRow({ t, cats, allTags = [], to }: { t: Txn; cats: Category[]
           <div className="min-w-0">
             <div className="truncate max-w-28 @md:max-w-48 @2xl:max-w-72">{name}</div>
             {to && <div className="text-xs text-muted">To {to}</div>}
-            {(t.pending || t.manual) && <div className="text-xs text-muted">{t.pending ? "Pending" : mine ? "Added by you" : `Added by ${t.account?.owner_label}`}</div>}
+            {(t.pending || t.manual || t.assistant_name) && <div className="text-xs text-muted">{t.pending ? "Pending" : filed}</div>}
+            {receipts.map((r) => (
+              <div key={r.id} className="text-xs text-muted mt-1 flex flex-wrap items-center gap-2">
+                <span>Receipt from outside assistant ({r.assistant_name})</span>
+                {r.file && <a href={`/api/receipts/${r.id}`} className="underline" onClick={(e) => e.stopPropagation()}>View file</a>}
+                {mine && <RemoveAssistant table="receipts" id={r.id} what="Receipt" />}
+              </div>
+            ))}
             {!!tags.length && <div className="flex flex-wrap gap-1 mt-1">{tags.map((g) => <TagChip key={g} tag={g} />)}</div>}
             {!mine && t.note && <div className="mt-1 text-xs text-muted">{t.note}</div>}
             {mine && noteOpen && (
@@ -170,7 +181,14 @@ export function TxnRow({ t, cats, allTags = [], to }: { t: Txn; cats: Category[]
           <Merchant name={name} logo={t.logo_url} color={cat?.color} icon={cat?.icon} />
           <div className="flex-1 min-w-0">
             <div className="font-medium truncate">{name}</div>
-            <div className="text-xs text-muted">{dayLabel(t.date)}{t.account ? ` · ${t.account.name}${t.account.owner_label ? ` (${t.account.owner_label})` : ""}` : ""}</div>
+            <div className="text-xs text-muted">{dayLabel(t.date)}{t.account ? ` · ${t.account.name}${t.account.owner_label ? ` (${t.account.owner_label})` : ""}` : ""}{t.assistant_name ? ` · ${filed}` : ""}</div>
+            {receipts.map((r) => (
+              <div key={r.id} className="text-xs text-muted flex flex-wrap items-center gap-2">
+                <span>Receipt from outside assistant ({r.assistant_name})</span>
+                {r.file && <a href={`/api/receipts/${r.id}`} className="underline">View file</a>}
+                {mine && <RemoveAssistant table="receipts" id={r.id} what="Receipt" />}
+              </div>
+            ))}
           </div>
           <span className={`tabular font-semibold ${t.amount < 0 ? "text-good" : ""}`}>{signed(t.amount, t.currency)}</span>
           <button type="button" aria-label="Close" onClick={() => setSheet(false)} className="p-2.5 -mr-2 rounded-full hover:bg-[var(--hover)]"><X size={18} /></button>

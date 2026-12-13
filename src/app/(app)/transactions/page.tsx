@@ -3,15 +3,41 @@ import { EmptyBank } from "@/components/EmptyBank";
 import { Filters } from "@/components/Filters";
 import { ImportStatement } from "@/components/ImportStatement";
 import { CategoryCheck, type Checks } from "@/components/CategoryCheck";
+import { ReceiptReview, type ReceiptReviewRow } from "@/components/AssistantItems";
 import { AddTransaction } from "@/components/ManualTxn";
 import { TxnRow } from "@/components/TxnRow";
 import { pairTransfers } from "@/lib/transfers";
 import { countryOf } from "@/lib/countries";
 import { accountName, allTags, categories, getUser, today, TXN_SELECT, withAccountNames, type Txn } from "@/lib/data";
-import { homeCurrency, money, plural, secondCurrency, ymd } from "@/lib/format";
+import { dateLabel, homeCurrency, money, plural, secondCurrency, ymd } from "@/lib/format";
 import { fetchChecks } from "@/lib/unsure";
 
 type Search = { q?: string; category?: string; account?: string; range?: string; from?: string; to?: string; tag?: string; limit?: string };
+const RECEIPTS = "id, transaction_id, merchant, amount, currency, date, note, file_name, assistant_name, category:categories(label)";
+type RawReceipt = {
+  id: string;
+  transaction_id: string | null;
+  merchant: string;
+  amount: number | string;
+  currency: string | null;
+  date: string;
+  note: string | null;
+  file_name: string | null;
+  assistant_name: string;
+  category: { label: string } | { label: string }[] | null;
+};
+const catLabel = (c: RawReceipt["category"]) => (Array.isArray(c) ? c[0]?.label : c?.label) ?? null;
+const reviewRow = (r: RawReceipt): ReceiptReviewRow => ({
+  id: r.id,
+  merchant: r.merchant,
+  amount: money(Number(r.amount), r.currency),
+  when: dateLabel(r.date, { month: "short", day: "numeric", year: "numeric" }),
+  note: r.note,
+  category: catLabel(r.category),
+  file: !!r.file_name,
+  assistant_name: r.assistant_name,
+});
+
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const PAGE = 50;
 const MAX = 1000; // ponytail: PostgREST returns 1000 rows per request; past that the list stops growing, page with .range() offsets if anyone scrolls that far.
@@ -45,7 +71,7 @@ export default async function Transactions({ searchParams }: { searchParams: Pro
 
   const two = secondCurrency(); // also show totals in this currency (Settings), set by getUser above
   const filter = { q: q ?? null, cat: category ?? null, acct: account ?? null, tag: tag ?? null, start_date: since ?? null, end_date: to ?? null };
-  const [{ data, count, error }, cats, { data: accounts, error: acctError }, tags, totals, checks, totals2] = await Promise.all([
+  const [{ data, count, error }, cats, { data: accounts, error: acctError }, tags, totals, checks, totals2, standalone] = await Promise.all([
     query,
     categories(),
     supabase.from("accounts").select("id, name, custom_name, mask, owner_label, manual, currency").order("name"),
@@ -56,9 +82,22 @@ export default async function Transactions({ searchParams }: { searchParams: Pro
     fetchChecks(supabase, user!.id, ymd(now)),
     // The same totals in the second currency, each row at its own day's rate (migration 0032).
     two ? supabase.rpc("txn_totals", { ...filter, cur: two }).single<{ money_out: number; money_in: number }>() : null,
+    supabase.from("receipts").select(RECEIPTS).eq("user_id", user!.id).is("transaction_id", null).order("date", { ascending: false }).limit(100),
   ]);
-  if (error || acctError || totals.error) throw new Error((error ?? acctError ?? totals.error)!.message);
+  if (error || acctError || totals.error || standalone.error) throw new Error((error ?? acctError ?? totals.error ?? standalone.error)!.message);
   const txns = withAccountNames((data ?? []) as unknown as Txn[]);
+  const loose = ((standalone.data ?? []) as unknown as RawReceipt[]).map(reviewRow);
+  const attached = txns.length
+    ? await supabase.from("receipts").select("id, transaction_id, file_name, assistant_name").eq("user_id", user!.id).in("transaction_id", txns.map((t) => t.id))
+    : { data: [], error: null };
+  if (attached.error) throw new Error(attached.error.message);
+  const byTxn = new Map<string, { id: string; file: boolean; assistant_name: string }[]>();
+  for (const r of attached.data ?? []) {
+    const txn = r.transaction_id as string;
+    const list = byTxn.get(txn) ?? [];
+    list.push({ id: r.id as string, file: !!r.file_name, assistant_name: r.assistant_name as string });
+    byTxn.set(txn, list);
+  }
   const pairs = pairTransfers(txns); // a card payment shows once, on the account it left
   const out = Number(totals.data?.money_out ?? 0);
   const inn = Number(totals.data?.money_in ?? 0);
@@ -73,14 +112,18 @@ export default async function Transactions({ searchParams }: { searchParams: Pro
 
   if (!count && !q && !category && !account && !range && !from && !to && !tag)
     return (
-      <EmptyBank title="No transactions yet" body="Link a bank and every purchase shows up here, cleaned up and categorised.">
-        <AddTransaction accounts={own} cats={cats} allTags={tags} />
-        <ImportStatement link accounts={ownManual} locale={country.locale} />
-      </EmptyBank>
+      <div className="space-y-5">
+        <ReceiptReview rows={loose} />
+        <EmptyBank title="No transactions yet" body="Link a bank and every purchase shows up here, cleaned up and categorised.">
+          <AddTransaction accounts={own} cats={cats} allTags={tags} />
+          <ImportStatement link accounts={ownManual} locale={country.locale} />
+        </EmptyBank>
+      </div>
     );
 
   return (
     <div className="space-y-5">
+      <ReceiptReview rows={loose} />
       {checks.total > 0 && <CategoryCheck initial={checks as Checks} cats={cats} closed />}
       <Filters
         today={ymd(now)}
@@ -112,7 +155,7 @@ export default async function Transactions({ searchParams }: { searchParams: Pro
             </tr>
           </thead>
           <tbody>
-            {txns.filter((t) => !pairs.hidden.has(t.id)).map((t) => <TxnRow key={t.id} t={t} cats={cats} allTags={tags} to={pairs.to.get(t.id)} />)}
+            {txns.filter((t) => !pairs.hidden.has(t.id)).map((t) => <TxnRow key={t.id} t={t} cats={cats} allTags={tags} to={pairs.to.get(t.id)} receipts={byTxn.get(t.id)} />)}
           </tbody>
         </table>
         {!txns.length && (

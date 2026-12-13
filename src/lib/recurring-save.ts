@@ -21,10 +21,13 @@ export async function saveFoundRecurring(userId: string, today = new Date().toIS
     db.from("categories").select("id, key").is("user_id", null),
   ]);
   const all = (streams ?? []) as Stream[];
-  const bank = all.filter((s) => !s.plaid_stream_id.startsWith(OURS));
+  // assistant: rows are filed by an outside token. Leave their dates alone, and treat the merchant as already covered
+  // so the finder does not add a second stream for the same charge.
+  const assistant = (s: Stream) => s.plaid_stream_id.startsWith("assistant:");
+  const bank = all.filter((s) => !s.plaid_stream_id.startsWith(OURS) && !assistant(s));
   const ours = new Map(all.filter((s) => s.plaid_stream_id.startsWith(OURS)).map((s) => [s.plaid_stream_id, s]));
   const keyOf = (income: boolean, name: string) => `${income ? "in" : "out"}:${cleanName(name)}`;
-  const covered = new Set(bank.map((s) => keyOf(s.is_income, s.merchant_name)));
+  const covered = new Set([...bank, ...all.filter(assistant)].map((s) => keyOf(s.is_income, s.merchant_name)));
 
   // Plaid's predicted date can be in the past until the next charge posts: roll it forward on its own rhythm.
   for (const s of bank) {
