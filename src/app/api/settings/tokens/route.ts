@@ -1,5 +1,5 @@
 import { createToken, listTokens, revokeToken } from "@/lib/mcp/store";
-import { cleanName, createPersonalToken, isUuid } from "@/lib/mcp/token";
+import { cleanName, createPersonalToken, isUuid, scopesFromChoice } from "@/lib/mcp/token";
 import { createClient } from "@/utils/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -22,11 +22,12 @@ export async function GET() {
 export async function POST(request: Request) {
   const id = await userId();
   if (!id) return new Response("Not signed in", { status: 401, headers: noStore });
-  const body = (await request.json().catch(() => null)) as { name?: unknown } | null;
+  const body = (await request.json().catch(() => null)) as { name?: unknown; can_add?: unknown } | null;
   const name = cleanName(body?.name);
   if (!name) return new Response("Name the token first.", { status: 400, headers: noStore });
   const made = createPersonalToken();
-  const { row, error } = await createToken(id, name, made.hash, made.prefix);
+  // Only a real boolean true grants write. A missing field, a string, or a list stays read-only.
+  const { row, error } = await createToken(id, name, made.hash, made.prefix, scopesFromChoice(body?.can_add));
   if (error || !row) return new Response(error ?? "Couldn't save that. Try again.", { status: error?.includes("10 tokens") ? 400 : 500, headers: noStore });
   return Response.json({ token: made.secret, ...row }, { headers: noStore });
 }

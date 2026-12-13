@@ -1,17 +1,33 @@
 import { createHash, randomBytes } from "node:crypto";
 
 // Personal access tokens for the remote MCP endpoint. The plaintext is shown once and never stored.
-// Remote callers are outside assistants, so they get the summary tools only (rounded amounts, placeholder names).
+// Remote callers are outside assistants. Reads are the summary tools only (rounded amounts, placeholder names).
+// A token can add data only when its scopes include "write", chosen in Settings. Empty scopes stay read-only.
 export const MCP_LEVEL = "summary" as const;
 export const TOKEN_PREFIX = "broke_";
 const SECRET_BYTES = 32;
 const PREFIX_EXTRA = 8;
 const TOKEN_RE = /^broke_[A-Za-z0-9_-]{43}$/;
 
-export type TokenRow = { id: string; userId: string; revokedAt: string | null };
-export type AuthOk = { ok: true; tokenId: string; userId: string };
+export type TokenRow = { id: string; userId: string; revokedAt: string | null; scopes?: unknown; name?: string };
+export type AuthOk = { ok: true; tokenId: string; userId: string; scopes: string[]; name: string };
 export type AuthFail = { ok: false; status: 401 | 429 };
 export type AuthResult = AuthOk | AuthFail;
+
+/** Only an array of "write" grants a write. Anything else, including a mix, stays read-only. */
+export function scopesOf(v: unknown): string[] {
+  if (!Array.isArray(v) || !v.length || !v.every((s) => s === "write")) return [];
+  return ["write"];
+}
+
+/** True only when the person ticked Can add data. A string, a list, or anything else stays read-only. */
+export function scopesFromChoice(canAdd: unknown): string[] {
+  return canAdd === true ? ["write"] : [];
+}
+
+export function canWrite(scopes: readonly string[] | null | undefined): boolean {
+  return scopesOf(scopes).includes("write");
+}
 
 export function createPersonalToken() {
   const secret = `${TOKEN_PREFIX}${randomBytes(SECRET_BYTES).toString("base64url")}`;
@@ -84,7 +100,7 @@ export function decideAuth(o: { secret: string | null; row: TokenRow | null; tok
   const live = o.secret && o.row && !o.row.revokedAt ? o.row : null;
   if (!live) return { ok: false, status: o.ipAllowed ? 401 : 429 };
   if (!o.tokenAllowed) return { ok: false, status: 429 };
-  return { ok: true, tokenId: live.id, userId: live.userId };
+  return { ok: true, tokenId: live.id, userId: live.userId, scopes: scopesOf(live.scopes), name: typeof live.name === "string" ? live.name.slice(0, 60) : "" };
 }
 
 /** The client address a reverse proxy appended, else the only address, else "unknown". */

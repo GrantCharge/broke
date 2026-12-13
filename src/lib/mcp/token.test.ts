@@ -6,12 +6,15 @@ import {
   accessEvent,
   bearerSecret,
   callScope,
+  canWrite,
   cleanName,
   clientIp,
   createLimiter,
   createPersonalToken,
   decideAuth,
   hashToken,
+  scopesFromChoice,
+  scopesOf,
   toolNameOf,
 } from "./token.ts";
 
@@ -51,6 +54,30 @@ assert.deepEqual(decideAuth({ secret: null, row: null, tokenAllowed: true, ipAll
 assert.deepEqual(decideAuth({ secret: made.secret, row: null, tokenAllowed: true, ipAllowed: true }), { ok: false, status: 401 });
 assert.deepEqual(decideAuth({ secret: made.secret, row, tokenAllowed: false, ipAllowed: true }), { ok: false, status: 429 });
 assert.deepEqual(decideAuth({ secret: null, row: null, tokenAllowed: true, ipAllowed: false }), { ok: false, status: 429 });
+
+const writeTok = decideAuth({ secret: made.secret, row: { ...row, scopes: ["write"], name: "Grok" }, tokenAllowed: true, ipAllowed: true });
+assert.equal(writeTok.ok, true);
+if (writeTok.ok) {
+  assert.deepEqual(writeTok.scopes, ["write"]);
+  assert.equal(writeTok.name, "Grok");
+  assert.equal(canWrite(writeTok.scopes), true);
+}
+const readTok = decideAuth({ secret: made.secret, row, tokenAllowed: true, ipAllowed: true });
+assert.equal(readTok.ok, true);
+if (readTok.ok) {
+  assert.deepEqual(readTok.scopes, []);
+  assert.equal(canWrite(readTok.scopes), false);
+}
+// A mixed or unexpected scope list does not grant write.
+assert.deepEqual(scopesOf(["write", "admin"]), []);
+assert.deepEqual(scopesOf("write"), []);
+assert.deepEqual(scopesFromChoice(true), ["write"]);
+assert.deepEqual(scopesFromChoice("true"), []);
+assert.deepEqual(scopesFromChoice(["write"]), []);
+assert.deepEqual(scopesFromChoice(undefined), []);
+const dirty = decideAuth({ secret: made.secret, row: { ...row, scopes: ["write", "admin"] }, tokenAllowed: true, ipAllowed: true });
+assert.equal(dirty.ok, true);
+if (dirty.ok) assert.deepEqual(dirty.scopes, []);
 
 const other = decideAuth({ secret: made.secret, row: { id: "tok-b", userId: "user-b", revokedAt: null }, tokenAllowed: true, ipAllowed: true });
 assert.equal(other.ok, true);

@@ -128,7 +128,7 @@ export function Settings({ signedIn, local, folder, repo, update, email, profile
         {group === "improve" && update && <Card title="A new version of broke is ready" what={folder ? "Your changes stay. Stop broke first, then run this in your broke folder, and start broke again." : "Use Get the latest broke below. Your changes stay."}>{folder && <code className="block font-mono text-[13px] rounded-lg border border-line px-3 py-2">npm run update</code>}</Card>}
         {group === "improve" && <ImproveCard folder={folder} repo={repo} />}
         {group === "database" && (
-          <Card title="Clear my data" what="Disconnects every bank and deletes your accounts, transactions, bills, budgets, rules, plans and chats. Your sign-in, profile answers and AI connection stay. Only your own data is touched.">
+          <Card title="Clear my data" what="Disconnects every bank and deletes your accounts, transactions, receipts, bills, budgets, rules, plans and chats. Your sign-in, profile answers and AI connection stay. Only your own data is touched.">
             <ClearMyData />
           </Card>
         )}

@@ -22,6 +22,7 @@ export type Txn = {
   ignored: boolean;
   tags: string[];
   manual: boolean;
+  assistant_name?: string | null; // set when the outside assistant added this row
   currency: string | null; // null = the home currency
   category_id: string | null;
   plaid_category?: string | null;
@@ -30,7 +31,7 @@ export type Txn = {
 };
 
 export const TXN_SELECT =
-  "id, date, amount, name, merchant_name, custom_name, logo_url, pending, note, ignored, tags, manual, currency, category_id, plaid_category, category:categories(id, key, label, icon, color, kind), account:accounts(id, name, custom_name, mask, included, owner_label)";
+  "id, date, amount, name, merchant_name, custom_name, logo_url, pending, note, ignored, tags, manual, assistant_name, currency, category_id, plaid_category, category:categories(id, key, label, icon, color, kind), account:accounts(id, name, custom_name, mask, included, owner_label)";
 
 // Account names: the user's rename (custom_name, migration 0013) wins over the bank's name.
 export const accountName = (a: { name: string; custom_name?: string | null }) => a.custom_name || a.name;

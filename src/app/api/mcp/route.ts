@@ -5,7 +5,10 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprot
 import { openUserClient } from "@/lib/llm/agent-auth";
 import { aiAllowed } from "@/lib/llm/gate";
 import { makeTools } from "@/lib/llm/shared";
+import { fmtFor } from "@/lib/format";
 import { findToken, noteUse } from "@/lib/mcp/store";
+import { addReceipt, addSubscription, addTransaction } from "@/lib/mcp/write-store";
+import { WRITE_TOOL_DOCS, callAllowed, isWriteTool, rejectText, safeIssue } from "@/lib/mcp/writes";
 import { createAdminClient } from "@/utils/supabase/admin";
 import {
   CALLS_PER_MINUTE,
@@ -16,6 +19,7 @@ import {
   callScope,
   clientIp,
   createLimiter,
+  canWrite,
   decideAuth,
   toolNameOf,
 } from "@/lib/mcp/token";
@@ -74,7 +78,7 @@ async function toolOf(request: Request) {
   }
 }
 
-async function serve(request: Request, userId: string, tokenId: string) {
+async function serve(request: Request, userId: string, tokenId: string, scopes: string[], tokenName: string) {
   const { data: owner, error: ownerError } = await createAdminClient().auth.admin.getUserById(userId);
   if (ownerError || !owner.user) return text(500, "Couldn't open your data.");
   if (!aiAllowed(owner.user)) return text(403, "AI is off. Turn it on in Settings.");
@@ -83,27 +87,47 @@ async function serve(request: Request, userId: string, tokenId: string) {
   await noteUse(tokenId, await toolOf(request));
 
   const profile = opened.user.user_metadata?.profile as Record<string, unknown> | undefined;
-  const tools = makeTools(opened.supabase, profile, opened.user.id, MCP_LEVEL);
+  const country = typeof profile?.country === "string" ? profile.country : undefined;
+  const currency = typeof profile?.currency === "string" ? profile.currency : undefined;
+  const home = fmtFor({ country, currency }).currency.toUpperCase();
+  const today = new Date().toISOString().slice(0, 10);
+  const who = { ownerId: userId, scopes, token: { id: tokenId, name: tokenName || "Outside assistant" } };
+  const reads = makeTools(opened.supabase, profile, opened.user.id, MCP_LEVEL);
+  // A read token is not given the add tools at all. The call check below is the same rule again.
+  const writes = canWrite(scopes) ? WRITE_TOOL_DOCS.map((t) => ({
+    name: t.name,
+    description: t.description,
+    schema: t.schema,
+    run: (input: Record<string, unknown>) => t.name === "add_transaction" ? addTransaction(who, input, today)
+      : t.name === "add_receipt" ? addReceipt(who, input, today)
+      : addSubscription(who, input, today, home),
+  })) : [];
+  const tools = [...reads, ...writes];
   const server = new Server({ name: "broke", version: "1.0.0" }, { capabilities: { tools: {} } });
-  const readOnly = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
+  const marks = (name: string) => isWriteTool(name)
+    ? { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    : { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
 
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: tools.map((t) => ({ name: t.name, description: t.description, inputSchema: inputSchema(t.schema), annotations: readOnly })),
+    tools: tools.map((t) => ({ name: t.name, description: t.description, inputSchema: inputSchema(t.schema), annotations: marks(t.name) })),
   }));
   server.setRequestHandler(CallToolRequestSchema, async (req) => {
     const name = req.params.name;
+    if (!callAllowed(scopes, name)) return { content: [{ type: "text" as const, text: `Unknown tool ${name}` }], isError: true };
     const t = tools.find((x) => x.name === name);
     if (!t) return { content: [{ type: "text" as const, text: `Unknown tool ${name}` }], isError: true };
     const scoped = callScope(opened.user.id, req.params.arguments);
     if (scoped.userId !== userId) return { content: [{ type: "text" as const, text: "That lookup failed." }], isError: true };
     const parsed = t.schema.safeParse(scoped.input);
-    if (!parsed.success) return { content: [{ type: "text" as const, text: "Invalid arguments" }], isError: true };
+    if (!parsed.success) return { content: [{ type: "text" as const, text: isWriteTool(name) ? safeIssue(parsed.error) : "Invalid arguments" }], isError: true };
     try {
       const textOut = await t.run(parsed.data as Record<string, unknown>);
       return { content: [{ type: "text" as const, text: textOut }] };
     } catch (e) {
+      const rejected = rejectText(e);
+      if (rejected) return { content: [{ type: "text" as const, text: rejected }], isError: true };
       console.error("[broke] mcp:", name, e instanceof Error ? e.message : e);
-      return { content: [{ type: "text" as const, text: "That lookup failed." }], isError: true };
+      return { content: [{ type: "text" as const, text: isWriteTool(name) ? "Couldn't save that." : "That lookup failed." }], isError: true };
     }
   });
 
@@ -130,7 +154,7 @@ async function entry(request: Request) {
       headers: { ...noStore, "content-type": "application/json", allow: "POST" },
     });
   }
-  return serve(request, decision.userId, decision.tokenId);
+  return serve(request, decision.userId, decision.tokenId, decision.scopes, decision.name);
 }
 
 export const GET = entry;

@@ -1,3 +1,4 @@
+import { RemoveAssistant } from "@/components/AssistantItems";
 import { EmptyBank } from "@/components/EmptyBank";
 import Link from "next/link";
 import { AskButton } from "@/components/Assistant";
@@ -19,6 +20,7 @@ type Stream = {
   next_date: string | null;
   is_income: boolean;
   active: boolean;
+  assistant_name: string | null;
   category: { key: string; label: string; color: string; icon: string } | null;
 };
 
@@ -32,7 +34,7 @@ export default async function Recurring({ searchParams }: { searchParams: Promis
   // Own streams and charges only; a partner's shared recurring charges are not yours to pay or cancel.
   const { data, error } = await supabase
     .from("recurring")
-    .select("id, merchant_name, frequency, average_amount:home_average, last_date, next_date, is_income, active, category:categories(key, label, color, icon)")
+    .select("id, merchant_name, frequency, average_amount:home_average, last_date, next_date, is_income, active, assistant_name, category:categories(key, label, color, icon)")
     .eq("user_id", uid)
     .neq("status", "TOMBSTONED")
     .order("next_date", { ascending: true, nullsFirst: false });
@@ -120,11 +122,13 @@ function Section({ title, rows, empty, ctx: { logos, txns, state, advice, money:
                   {FREQ_LABEL[s.frequency] ?? s.frequency}
                   {s.next_date ? ` · next ${dayLabel(s.next_date)}` : s.last_date ? ` · last ${dayLabel(s.last_date)}` : ""}
                 </div>
+                {s.assistant_name && <div className="text-xs text-muted">Added by outside assistant ({s.assistant_name})</div>}
                 {advice.has(s.id) && <div className="mt-1"><BillAdvice item={advice.get(s.id)!} money={money0} /></div>}
               </div>
               <span className={`tabular font-medium ${s.is_income ? "text-good" : ""}`}>{money(s.average_amount)}</span>
               <div className="flex gap-2 justify-end basis-full @xl:basis-auto">
                 {!s.is_income && <CancelActions stream={s} kind={negotiable(s.merchant_name, categoryOf(s, txns))} state={state} />}
+                {s.assistant_name && <RemoveAssistant table="recurring" id={s.id} what="Subscription" />}
                 <RecurringToggle id={s.id} active={s.active} />
               </div>
             </div>

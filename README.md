@@ -20,7 +20,7 @@ This is Grant Charge's fork of [nextwork-projects/broke](https://github.com/next
 - **Favourites.** Press the star on a model to add it to Favourites. Favourites show at the top of the model list.
 - **The saved model wins.** Chat always uses the model saved in Settings, so a free model cannot change back to the paid router.
 - **One dispatch module.** Every model call goes through `src/lib/llm/dispatch.ts`, with tests.
-- **Outside assistant.** Settings can create a personal access token. A remote MCP client reads the same summaries as Ask broke, and cannot change anything.
+- **Outside assistant.** Settings can create a personal access token. A remote MCP client reads the same summaries as Ask broke. Tick Can add data on a token to let it add transactions, receipts and subscriptions. It still cannot edit or delete anything already there. Existing tokens stay read-only.
 
 **App**
 - **Installable.** broke is a web app you can add to your home screen (a PWA). It keeps only build files and icons offline, never your pages or bank data.
@@ -43,21 +43,34 @@ This fork also runs as a Docker Compose project on a VPS, behind Traefik with a 
 
 ### Outside assistant (MCP)
 
-An assistant you run (for example Grok) can read your data over MCP. It gets the same summary tools as Ask broke: rounded amounts and placeholder names. It cannot change anything. Full detail stays on a local model. If AI is off in Settings, the token is refused.
+An assistant you run (for example Grok) can read your data over MCP, and can add data when you allow it. Reads are the same summary tools as Ask broke: rounded amounts and placeholder names. Full detail stays on a local model. If AI is off in Settings, the token is refused. Ask broke itself still cannot change your data.
+
+A new token is read-only until you tick Can add data. That tick lets the token add transactions, receipts and subscriptions. It cannot edit or delete bank or synced rows. Tokens made before this stay read-only. The token list shows Read only or Can add data on each one.
 
 1. Sign in on your site.
 2. Open Settings, then AI assistant, then Outside assistant.
-3. Name the token and press Create. Copy it. broke stores only a hash, and the token is not shown again.
-4. In the assistant, set the MCP server to your site:
+3. Name the token. Leave Can add data off for a read-only token, or tick it to allow adding.
+4. Press Create. Copy the token. broke stores only a hash, and the token is not shown again.
+5. In the assistant, set the MCP server to your site:
 
 ```text
 URL: https://your-site.example/api/mcp
 Header: Authorization: Bearer broke_...
 ```
 
+Add tools, only when the token has Can add data. A read-only token is not shown these tools, and a call to one is refused.
+
+- `add_transaction` files a manual purchase or refund on an Outside assistant account. Fields: `external_id`, `merchant`, `amount` (positive), `date`, and optionally `currency`, `category`, `note`, `direction` (`out` or `in`).
+- `add_receipt` files a receipt. The same key fields, plus an optional `file` (PDF, JPEG, PNG or WebP, at most 1.5 MB, base64). If one transaction matches the merchant, amount and date, the receipt is attached and that transaction is not changed. Otherwise it is saved on its own under Transactions, Receipts to review, and is not counted as spending.
+- `add_subscription` adds a subscription or bill, or confirms one that is already there without changing it. Fields: `external_id`, `merchant`, `amount` (home currency), `frequency` (`WEEKLY`, `BIWEEKLY`, `SEMI_MONTHLY`, `MONTHLY`, `QUARTERLY`, `ANNUALLY`), and optionally `currency`, `category`, `next_date`. Category Bills & utilities files a bill.
+
+`external_id` is the email message id, or any id you choose. Sending the same id again does not create a second copy. If you remove the row, that id is not filed again. The reply is a result code and sometimes an id. It has no amounts or names.
+
+Each added row is marked Added by outside assistant, with the token's name. On Transactions, delete the manual row to undo it. On a receipt, or on a subscription the assistant added, press Remove.
+
 The client must send `Accept: application/json, text/event-stream` and `Content-Type: application/json`. That is the Streamable HTTP rule. Responses are JSON, so Traefik does not have to stream them. Traefik forwards the Authorization header. One server process allows 60 calls a minute per token. Bad tokens are slowed down. Each call is logged as token id, tool name, and time, for 30 days. The log has no amounts or names.
 
-To ship this: set `BROKE_COMMIT` to the new commit and redeploy, the same as any other version. On start, broke applies `supabase/migrations/0033_mcp_tokens.sql` when `SUPABASE_DB_URL` is set. You can also run `npm run migrate` in the container. There is no new environment variable. Then create a token in Settings.
+To ship this: set `BROKE_COMMIT` in `/docker/broke/docker-compose.yml` to the new commit and redeploy. On start, broke applies `supabase/migrations/0034_mcp_writes.sql` when `SUPABASE_DB_URL` is set. You can also run `npm run migrate` in the container. There is no new environment variable. Then create a token and tick Can add data. Tokens made earlier stay read-only.
 
 Ask broke's own tools stay on this machine. They check the Host header, not the request URL. Next builds that URL from the address the process listens on, which is not localhost in Docker, and that used to return 403.
 
@@ -114,7 +127,7 @@ In test mode, press **Use a test bank**, or pick any bank in Plaid Link with use
 
 ## How AI stays private
 
-Every AI path goes through one gate. A cloud model gets a summary: rounded amounts, names replaced by tokens. Full detail goes only to a local model. You can turn AI off in Settings. Each answer runs with no way to change your data.
+Every AI path goes through one gate. A cloud model gets a summary: rounded amounts, names replaced by tokens. Full detail goes only to a local model. You can turn AI off in Settings. Ask broke cannot change your data. An outside assistant can add data only with a token you marked Can add data, and it still cannot edit or delete what is already there.
 
 ## Scripts
 
