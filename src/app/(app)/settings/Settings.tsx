@@ -6,6 +6,7 @@ import { ClearMyData, ClearTestData, RemoveTest } from "@/components/ClearTestDa
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { saveChoice, type Provider } from "@/components/Assistant";
+import { McpTokens } from "@/components/McpTokens";
 import { ModelPicker, saveFavorites } from "@/components/ModelPicker";
 import { CountryField, CurrencyField } from "@/components/CountryPicker";
 import { Modal } from "@/components/Modal";
@@ -133,6 +134,7 @@ export function Settings({ signedIn, local, folder, repo, update, email, profile
         )}
         {group === "ai" && <AiDataCard initial={aiMode} />}
         {group === "ai" && <ModelCard />}
+        {group === "ai" && signedIn && <McpTokens />}
         {!local && (SERVER.includes(group) || group === "ai") && (
           <Card title="Managed by the server owner" what="Bank keys, the database and the AI model are set up on the computer that runs broke. Open broke there to change them." />
         )}
