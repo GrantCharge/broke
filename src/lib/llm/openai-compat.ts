@@ -1,6 +1,7 @@
 import "server-only";
 import OpenAI from "openai";
 import { z } from "zod";
+import { briefError } from "@/lib/pictures";
 import type { ChatMessage, Emit, Tool } from "@/lib/llm/shared";
 
 type Msg = OpenAI.Chat.Completions.ChatCompletionMessageParam;
@@ -71,8 +72,12 @@ export async function runOpenAICompat({
     emit("\n\nI stopped after 8 tool steps. Try a narrower question.");
   } catch (e) {
     if (signal?.aborted) return;
-    console.error(e);
     const status = e instanceof OpenAI.APIError ? e.status : undefined;
+    const why = briefError(e);
+    console.error("[broke] compat:", status ?? "", why);
+    if (messages.some((m) => m.images?.length) && /image|vision|multimodal/i.test(why)) {
+      return emit("\n\nThis model can't look at pictures. Pick one that can, or ask without the picture.");
+    }
     emit(
       `\n\n${
         status === 401 || status === 403

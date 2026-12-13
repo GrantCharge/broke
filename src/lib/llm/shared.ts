@@ -11,19 +11,13 @@ import { investmentTools } from "@/lib/llm/tools/investments";
 import { planTools } from "@/lib/llm/tools/plan";
 import { subscriptionTools } from "@/lib/llm/tools/subscriptions";
 import { summaryTools } from "@/lib/llm/tools/summary";
+import { FILE_NOTE } from "@/lib/chat-file";
+import { parseImages, type ChatImage } from "@/lib/pictures";
 
-export type ChatImage = { mime: string; data: string }; // base64, no data: prefix
+export { parseImages };
+export type { ChatImage };
 /** images: only on the newest user message, as the user attached them (never summarised: the panel says so). */
 export type ChatMessage = { role: "user" | "assistant"; content: string; images?: ChatImage[] };
-
-/** The images a request may carry: data URLs of PNG, JPEG, WebP or GIF, up to 4, about 5 MB each. Anything else is dropped. */
-export function parseImages(v: unknown): ChatImage[] {
-  if (!Array.isArray(v)) return [];
-  return v.slice(0, 4).flatMap((u) => {
-    const m = typeof u === "string" ? u.match(/^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/=]+)$/) : null;
-    return m && m[2].length <= 7_000_000 ? [{ mime: m[1], data: m[2] }] : [];
-  });
-}
 /** Writes text to the browser; "\u001e<name>\n" lines are status lines the panel draws dimmed. */
 export type Emit = (text: string) => void;
 
@@ -56,6 +50,7 @@ When the user wants transactions categorised, or asks for a rule, don't send the
 [{"match": "Moved", "direction": "in", "category": "Transfers in"}, {"match": "Moved", "direction": "out", "category": "Transfers out"}]
 \`\`\`
 broke shows how many transactions each rule would change and saves nothing until the user presses Apply. Never say a rule is done.
+${FILE_NOTE}
 When the answer splits money across categories or merchants, show the split as a breakdown block instead of a list. Largest first, 5 rows at most. "label" is an exact category name from "Categories" below, or a merchant name copied from tool results, tokens included. "total" is optional:
 \`\`\`breakdown
 {"title": "Spent in November", "total": 1700, "rows": [{"label": "Bills & utilities", "amount": 1500}, {"label": "Groceries", "amount": 120}]}

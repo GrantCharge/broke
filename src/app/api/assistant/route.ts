@@ -6,6 +6,7 @@ import { run } from "@/lib/llm/dispatch";
 import { aiMode, chatProvider, levelOf, maskMessages, namesFor, SUMMARY_NOTE, unmaskStream } from "@/lib/llm/gate";
 import { providersFor, type ProviderId } from "@/lib/llm/providers";
 import { makeTools, parseImages, profileText, SYSTEM, type ChatMessage } from "@/lib/llm/shared";
+import { briefError } from "@/lib/pictures";
 import { playbook, profileQuestions, topicsOf } from "@/lib/advice";
 import { profileForModel } from "@/lib/privacy";
 import { createClient } from "@/utils/supabase/server";
@@ -31,7 +32,9 @@ export async function POST(request: Request) {
         .slice(-20)
     : [];
   if (!messages.length || messages.at(-1)!.role !== "user") return new Response("messages required", { status: 400 });
-  const images = parseImages((body.messages.at(-1) as { images?: unknown } | undefined)?.images);
+  const rawImages = (body.messages.at(-1) as { images?: unknown } | undefined)?.images;
+  const images = parseImages(rawImages);
+  const pictureDropped = Array.isArray(rawImages) && rawImages.length > 0 && !images.length;
   if (images.length) messages[messages.length - 1] = { ...messages.at(-1)!, images };
 
   // The saved choice (user_metadata.ai_model) wins over what the panel sends, which counts only when nothing is
@@ -80,12 +83,16 @@ export async function POST(request: Request) {
       const swap = names ? unmaskStream(names, write) : null;
       const emit = swap ? swap.push : write;
       try {
+        if (pictureDropped) {
+          emit("That picture couldn't be read. Use a PNG, JPEG or WebP.");
+          return;
+        }
         await run({
           provider, userId: user.id, system: fullSystem, messages: sent, emit, tools, signal,
           mcpFile: async () => mcpConfigFile(user.id, await mintAgentToken(user), baseUrl),
         });
       } catch (e) {
-        console.error("[broke] assistant:", e);
+        console.error("[broke] assistant:", briefError(e));
         emit("\n\nSomething went wrong starting the AI session. Try again in a moment.");
       }
       swap?.flush();

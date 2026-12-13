@@ -17,6 +17,16 @@ const fence = (kind: string, json: string) => "```" + kind + "\n" + json + "\n``
   assert.deepEqual(r.next, ["What is in bills?", "Compare to October?", "One"]); // strings only, 3 at most
 }
 // A block still streaming in is hidden; broken JSON is dropped, not shown.
+{
+  const file = replyBlocks("I read the receipt.\n" + fence("file", '{"kind":"receipt","merchant":" Decathlon ","amount":"890","currency":"thb","date":"2026-11-09","note":"shorts"}'));
+  assert.equal(file.body.trim(), "I read the receipt.");
+  assert.equal(file.file?.kind, "receipt");
+  assert.equal(file.file?.merchant, "Decathlon");
+  assert.equal(file.file?.amount, 890);
+  assert.equal(file.file?.currency, "THB");
+  assert.equal(file.file?.date, "2026-11-09");
+  assert.equal(replyBlocks(fence("file", '{"kind":"nope","merchant":"A","amount":1}')).file, null);
+}
 assert.equal(replyBlocks("Hi\n```breakdown\n{\"rows\": [").body, "Hi\n");
 assert.equal(replyBlocks("Hi\n" + fence("actions", "[oops")).actions.length, 0);
 assert.equal(replyBlocks(fence("breakdown", '{"rows": []}')).breakdown, null);

@@ -10,6 +10,7 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { isSmall, QUALITY_NOTE, type ModelChoice, type ModelOption } from "@/lib/llm/models";
 import { createClient, updateMeta } from "@/utils/supabase/client";
 import { BudgetOffer } from "@/components/BudgetOffer";
+import { FileOffer } from "@/components/FileOffer";
 import { CategoryIcon } from "@/components/Icons";
 import { Merchant } from "@/components/Merchant";
 import { useMoney } from "@/components/Money";
@@ -17,6 +18,7 @@ import { RuleOffer } from "@/components/RuleOffer";
 import { validSave, type GoalPlan } from "@/lib/advice";
 import { BUDGET_CONTEXT } from "@/lib/budget";
 import { useRouter } from "next/navigation";
+import { pictureRefusal } from "@/lib/pictures";
 import { replyBlocks, type Action, type Breakdown } from "@/lib/reply";
 
 type Msg = { role: "user" | "assistant"; content: string; images?: string[] }; // images: data URLs the user attached
@@ -183,17 +185,20 @@ function Panel(props: {
   const [providers, setProviders] = useState<Provider[]>([]);
   const [favorites, setFavorites] = useState<string[]>([]);
   const fileInput = useRef<HTMLInputElement>(null);
-  // Pasted, dropped or picked images: PNG, JPEG, WebP or GIF, up to 4 a message and 5 MB each (the server checks again).
+  // Pasted, dropped or picked images. HEIC is turned into JPEG here. Large photos are shrunk before they are sent.
   async function attach(files: Iterable<File>) {
     setAttachErr("");
-    const ok = [...files].filter((f) => /^image\/(png|jpeg|webp|gif)$/.test(f.type));
-    if (ok.some((f) => f.size > 5e6)) setAttachErr("Images over 5 MB are left out.");
-    const urls = await Promise.all(ok.filter((f) => f.size <= 5e6).map((f) => new Promise<string>((res, rej) => {
-      const r = new FileReader();
-      r.onload = () => res(String(r.result));
-      r.onerror = rej;
-      r.readAsDataURL(f);
-    })));
+    const picked = [...files].filter((f) => /^image\/(png|jpeg|webp|gif|hei[cf])/.test(f.type) || /\.hei[cf]$/i.test(f.name));
+    if (picked.some((f) => f.size > 20e6)) setAttachErr("Images over 20 MB are left out.");
+    const urls: string[] = [];
+    for (const f of picked) {
+      if (f.size > 20e6) continue;
+      try {
+        urls.push(await fitPicture(f));
+      } catch (e) {
+        setAttachErr(e instanceof Error ? e.message : "That picture couldn't be read. Use a PNG, JPEG or WebP.");
+      }
+    }
     setAttached((a) => {
       const all = [...a, ...urls];
       if (all.length > 4) setAttachErr("Up to 4 images a message.");
@@ -265,6 +270,7 @@ function Panel(props: {
   };
 
   const current = providers.find((p) => p.id === provider);
+  const pictureNote = pictureRefusal({ provider, helper: !!current?.helper, helperSendsPictures: true });
   const icon = "grid place-items-center size-8 rounded-full text-muted hover:text-ink hover:bg-[var(--hover)] transition-colors";
   const submit = () => {
     if ((!input.trim() && !attached.length) || busy) return;
@@ -340,7 +346,7 @@ function Panel(props: {
               </div>
             ) : (
               <div key={i} className="leading-relaxed space-y-2.5">
-                <Reply text={m.content} live={busy && i === messages.length - 1} onPick={!busy && i === messages.length - 1 ? send : undefined} />
+                <Reply text={m.content} live={busy && i === messages.length - 1} pictures={i > 0 && messages[i - 1]?.role === "user" ? messages[i - 1].images : undefined} onPick={!busy && i === messages.length - 1 ? send : undefined} />
               </div>
             ),
           )}
@@ -372,11 +378,12 @@ function Panel(props: {
               {!(aiMode === "local" && provider === "local") && (
                 <p className="text-xs text-muted">Images go to {current?.label ?? "the AI"} as they are, not as a summary. Crop out account numbers first.</p>
               )}
+              {pictureNote && <p className="text-xs text-muted">{pictureNote}</p>}
             </div>
           )}
           {attachErr && <p className="text-xs text-bad pb-2">{attachErr}</p>}
           <div className="flex items-end gap-2 rounded-2xl border border-line bg-canvas/60 pl-2 pr-2 py-2 focus-within:border-muted/60 focus-within:bg-surface transition-colors">
-            <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden onChange={(e) => { if (e.target.files) attach(e.target.files); e.target.value = ""; }} />
+            <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/heic,image/heif,.heic,.heif" multiple hidden onChange={(e) => { if (e.target.files) attach(e.target.files); e.target.value = ""; }} />
             <button
               type="button"
               aria-label="Add an image"
@@ -692,9 +699,66 @@ function Next({ qs, onPick }: { qs: string[]; onPick: (q: string) => void }) {
   );
 }
 
+const MAX_EDGE = 1600;
+const MAX_PICTURE_BYTES = 1_400_000;
+
+function readDataUrl(file: File): Promise<string> {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(String(r.result));
+    r.onerror = () => rej(new Error("That picture couldn't be read. Use a PNG, JPEG or WebP."));
+    r.readAsDataURL(file);
+  });
+}
+
+// Shrink a photo so it can be sent. HEIC becomes JPEG. A browser that can't read HEIC says so.
+async function fitPicture(file: File): Promise<string> {
+  const heic = /hei[cf]/i.test(file.type) || /\.hei[cf]$/i.test(file.name);
+  let bitmap: ImageBitmap;
+  try {
+    bitmap = await createImageBitmap(file);
+  } catch {
+    throw new Error(heic ? "This browser can't read HEIC. Save it as a JPEG and attach that." : "That picture couldn't be read. Use a PNG, JPEG or WebP.");
+  }
+  const small = file.size <= MAX_PICTURE_BYTES && /^image\/(png|jpeg|webp|gif)$/.test(file.type) && Math.max(bitmap.width, bitmap.height) <= MAX_EDGE;
+  if (small) {
+    bitmap.close();
+    return readDataUrl(file);
+  }
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    bitmap.close();
+    throw new Error("That picture couldn't be read. Use a PNG, JPEG or WebP.");
+  }
+  let scale = Math.min(1, MAX_EDGE / Math.max(bitmap.width, bitmap.height));
+  let quality = 0.85;
+  let url = "";
+  for (let i = 0; i < 6; i++) {
+    const w = Math.max(1, Math.round(bitmap.width * scale));
+    const h = Math.max(1, Math.round(bitmap.height * scale));
+    canvas.width = w;
+    canvas.height = h;
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(bitmap, 0, 0, w, h);
+    url = canvas.toDataURL("image/jpeg", quality);
+    const b64 = url.slice(url.indexOf(",") + 1);
+    if (Math.ceil(b64.length * 0.75) <= MAX_PICTURE_BYTES) break;
+    quality = Math.max(0.5, quality - 0.1);
+    scale *= 0.8;
+  }
+  bitmap.close();
+  const b64 = url.slice(url.indexOf(",") + 1);
+  if (!url.startsWith("data:image/jpeg;base64,") || Math.ceil(b64.length * 0.75) > MAX_PICTURE_BYTES) {
+    throw new Error("That picture is too big after shrinking. Try a smaller one.");
+  }
+  return url;
+}
+
 // Tiny markdown: status lines (\u001e) become a step list, "- " bullets, "### " headings, **bold** and links.
-function Reply({ text: raw, live, onPick }: { text: string; live: boolean; onPick?: (answer: string) => void }) {
-  const { body: text, ask, save, budget, rules, breakdown, actions, next } = replyBlocks(raw);
+function Reply({ text: raw, live, pictures, onPick }: { text: string; live: boolean; pictures?: string[]; onPick?: (answer: string) => void }) {
+  const { body: text, ask, save, budget, rules, breakdown, actions, next, file } = replyBlocks(raw);
   const lines = text.split("\n");
   // Each kind of step once, however many times the model repeats it. The latest stays last, so the spinner stays on it.
   const steps = [...new Set(lines.filter((l) => l.startsWith("\u001e")).map((l) => l.slice(1)).reverse())].reverse();
@@ -732,6 +796,7 @@ function Reply({ text: raw, live, onPick }: { text: string; live: boolean; onPic
       })}
       {breakdown && !live && <BreakdownBlock b={breakdown} />}
       {!!actions.length && !live && <Actions actions={actions} />}
+      {file && !live && <FileOffer proposed={file} pictures={pictures} />}
       {save && !live && <SaveOffer proposed={save} />}
       {budget && !live && <BudgetOffer proposed={budget} />}
       {rules && !live && <RuleOffer proposed={rules} />}

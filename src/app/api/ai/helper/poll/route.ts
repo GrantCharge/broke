@@ -4,6 +4,6 @@ import { helperUser, nextJob, type HelperCli } from "@/lib/llm/helper";
 export async function POST(request: Request) {
   const userId = await helperUser(request);
   if (!userId) return new Response("Forbidden", { status: 403 });
-  const { clis } = (await request.json().catch(() => ({}))) as { clis?: HelperCli[] };
-  return Response.json({ job: await nextJob(userId, Array.isArray(clis) ? clis : []) });
+  const { clis, pictures } = (await request.json().catch(() => ({}))) as { clis?: HelperCli[]; pictures?: boolean };
+  return Response.json({ job: await nextJob(userId, Array.isArray(clis) ? clis : [], pictures === true) });
 }

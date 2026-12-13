@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { ApproveReceipt } from "@/components/ApproveReceipt";
 import { toast } from "@/components/Toast";
 import { createClient } from "@/utils/supabase/client";
 
@@ -51,7 +52,7 @@ export function ReceiptReview({ rows }: { rows: ReceiptReviewRow[] }) {
     <section className="card overflow-hidden">
       <div className="px-6 py-4 border-b border-line">
         <div className="section-label">Receipts to review</div>
-        <p className="text-sm text-muted mt-1">Filed by your outside assistant. These are not counted as spending. Remove one if it does not belong.</p>
+        <p className="text-sm text-muted mt-1">Filed by your outside assistant. These are not counted as spending until you approve them. Approve can attach one to a charge, or add it as spending. Remove one if it does not belong.</p>
       </div>
       <ul>
         {rows.map((r) => (
@@ -65,6 +66,7 @@ export function ReceiptReview({ rows }: { rows: ReceiptReviewRow[] }) {
             </div>
             <span className="tabular font-medium">{r.amount}</span>
             {r.file && <a className="text-sm underline underline-offset-2" href={`/api/receipts/${r.id}`}>View file</a>}
+            <ApproveReceipt id={r.id} />
             <RemoveAssistant table="receipts" id={r.id} what="Receipt" />
           </li>
         ))}

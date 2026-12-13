@@ -20,7 +20,7 @@ import {
   type WriteResult,
 } from "@/lib/mcp/writes";
 
-type Token = { id: string; name: string };
+type Token = { id: string | null; name: string };
 type Who = { ownerId: string; scopes: readonly string[]; token: Token };
 
 function fail(error: { code?: string; message?: string } | null): never {
@@ -46,7 +46,7 @@ async function priorOf(ownerId: string, tool: string): Promise<(externalId: stri
   };
 }
 
-async function remember(ownerId: string, tool: string, externalId: string, tokenId: string, targetId: string) {
+async function remember(ownerId: string, tool: string, externalId: string, tokenId: string | null, targetId: string) {
   const { error } = await createAdminClient().from("mcp_writes").insert({ user_id: ownerId, tool, external_id: externalId, token_id: tokenId, target_id: targetId });
   if (error && error.code !== "23505") fail(error);
 }
@@ -83,7 +83,7 @@ async function categoryOf(ownerId: string, want: string | null): Promise<{ id: s
 }
 
 /** One manual account per currency, created once. A synced account is never used. */
-async function assistantAccount(ownerId: string, currency: string | null): Promise<string> {
+export async function assistantAccount(ownerId: string, currency: string | null): Promise<string> {
   const db = createAdminClient();
   const key = currency ? `broke-assistant:${ownerId}:${currency}` : `broke-assistant:${ownerId}`;
   const read = async () => {

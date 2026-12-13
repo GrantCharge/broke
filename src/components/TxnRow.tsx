@@ -116,6 +116,7 @@ export function TxnRow({ t, cats, allTags = [], to, receipts = [] }: { t: Txn; c
             <div className="truncate max-w-28 @md:max-w-48 @2xl:max-w-72">{name}</div>
             {to && <div className="text-xs text-muted">To {to}</div>}
             {(t.pending || t.manual || t.assistant_name) && <div className="text-xs text-muted">{t.pending ? "Pending" : filed}</div>}
+            {t.duplicate_of && <div className="text-xs text-muted">Possible duplicate of a receipt you approved.</div>}
             {receipts.map((r) => (
               <div key={r.id} className="text-xs text-muted mt-1 flex flex-wrap items-center gap-2">
                 <span>Receipt from outside assistant ({r.assistant_name})</span>
@@ -182,6 +183,7 @@ export function TxnRow({ t, cats, allTags = [], to, receipts = [] }: { t: Txn; c
           <div className="flex-1 min-w-0">
             <div className="font-medium truncate">{name}</div>
             <div className="text-xs text-muted">{dayLabel(t.date)}{t.account ? ` · ${t.account.name}${t.account.owner_label ? ` (${t.account.owner_label})` : ""}` : ""}{t.assistant_name ? ` · ${filed}` : ""}</div>
+            {t.duplicate_of && <div className="text-xs text-muted">Possible duplicate of a receipt you approved.</div>}
             {receipts.map((r) => (
               <div key={r.id} className="text-xs text-muted flex flex-wrap items-center gap-2">
                 <span>Receipt from outside assistant ({r.assistant_name})</span>
