@@ -9,5 +9,7 @@ export async function register() {
     });
     if (r?.applied.length) console.log(`[broke] database updated: ${r.applied.join(", ")}`);
     else if (r?.error) console.error(`[broke] ${r.error}`);
+    const { startBackups } = await import("./lib/backup/run");
+    startBackups();
   }
 }

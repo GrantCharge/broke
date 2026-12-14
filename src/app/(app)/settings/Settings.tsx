@@ -22,6 +22,7 @@ import { Body, ExtLink } from "../../setup/SetupChecklist";
 import { Segmented } from "../../setup/SetupActions";
 
 type Group = "profile" | "banks" | "database" | "ai" | "referrals" | "appearance" | "advanced" | "improve";
+type Backup = { on: boolean; last: string | null; stale: boolean };
 type Mode = "sandbox" | "production";
 type Profile = Record<string, unknown> & { country?: string; currency?: string; currency2?: string };
 
@@ -43,7 +44,7 @@ const groupOf = (s: Section): Group => PLACE[s.id] ?? (/bank/i.test(`${s.title} 
 const SERVER: Group[] = ["banks", "database", "referrals", "advanced"];
 const attention = (s: Section) => s.status === "error" || (s.status === "todo" && s.kind !== "more");
 
-export function Settings({ signedIn, local, folder, repo, update, email, profile, mode, testItems, message, aiMode }: { signedIn: boolean; local: boolean; folder: string; repo: string | null; update: boolean; email: string; profile: Profile; mode: Mode; testItems: { id: string; name: string }[]; message?: string; aiMode: AiMode }) {
+export function Settings({ signedIn, local, folder, repo, update, email, profile, mode, testItems, message, aiMode, backup }: { signedIn: boolean; local: boolean; folder: string; repo: string | null; update: boolean; email: string; profile: Profile; mode: Mode; testItems: { id: string; name: string }[]; message?: string; aiMode: AiMode; backup: Backup }) {
   const [group, setGroup] = useState<Group>("profile");
   const [data, setData] = useState<SetupStatus | null>(null);
   const [failed, setFailed] = useState(false);
@@ -127,6 +128,15 @@ export function Settings({ signedIn, local, folder, repo, update, email, profile
         )}
         {group === "improve" && update && <Card title="A new version of broke is ready" what={folder ? "Your changes stay. Stop broke first, then run this in your broke folder, and start broke again." : "Use Get the latest broke below. Your changes stay."}>{folder && <code className="block font-mono text-[13px] rounded-lg border border-line px-3 py-2">npm run update</code>}</Card>}
         {group === "improve" && <ImproveCard folder={folder} repo={repo} />}
+        {group === "database" && signedIn && (
+          <Card title="Your data and backups" what="Download your own data as spreadsheet (CSV) files in one zip. It includes your receipt files. Keep the zip somewhere safe.">
+            <a className="btn inline-block" href="/api/export" download>Export all my data</a>
+            <p className={`text-sm ${backup.stale ? "text-bad" : "text-muted"}`}>
+              Last good backup: {backup.last ?? "none yet"}.
+              {backup.stale && (backup.on ? " That is more than 48 hours ago. Check the server log." : " Backups are off. The server owner can turn them on: see docs/backup.md.")}
+            </p>
+          </Card>
+        )}
         {group === "database" && (
           <Card title="Clear my data" what="Disconnects every bank and deletes your accounts, transactions, receipts, bills, budgets, rules, plans and chats. Your sign-in, profile answers and AI connection stay. Only your own data is touched.">
             <ClearMyData />

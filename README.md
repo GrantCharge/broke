@@ -41,6 +41,8 @@ Start it with `BROKE_REPO=https://github.com/GrantCharge/broke.git broke`, or se
 
 This fork also runs as a Docker Compose project on a VPS, behind Traefik with a Let's Encrypt certificate. The container uses the `node:22-bookworm` image. On start it fetches the commit in `BROKE_COMMIT`, runs `npm ci` and `npm run build`, then `next start`. To ship a new version, change `BROKE_COMMIT` to the new commit and deploy the project again. Secrets (`SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_DB_URL`) go in the project's environment, never in the compose file. Set `BROKE_HOSTED=1`, `BROKE_ORIGIN` to the site address, and `BROKE_NO_AUTO_UPDATE=1`.
 
+Daily encrypted backups to an S3 bucket or Google Drive are off until you set them up: see [docs/backup.md](docs/backup.md).
+
 ### Outside assistant (MCP)
 
 An assistant you run (for example Grok) can read your data over MCP, and can add data when you allow it. Reads are the same summary tools as Ask broke: rounded amounts and placeholder names. Full detail stays on a local model. If AI is off in Settings, the token is refused. Ask broke itself still cannot change your data.
