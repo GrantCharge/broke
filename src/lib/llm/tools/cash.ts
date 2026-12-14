@@ -10,7 +10,7 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 
 // Safe to spend, idle cash and the 401(k) match check, from the same math as the Dashboard and Optimize cards.
 export function cashTools(supabase: SupabaseClient, profile?: Record<string, unknown>): Tool[] {
-  const load = () => cashInsights(supabase, profile as { match?: string; income?: string });
+  const load = () => cashInsights(supabase, profile as { match?: string; income?: string; country?: string });
   return [
     tool({
       name: "safe_to_spend",

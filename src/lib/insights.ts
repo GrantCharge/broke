@@ -131,7 +131,9 @@ export type MatchResult =
   | { status: "ok"; cap: [number, number]; gross: number; source: PaySource; takeHome?: number; pct: number | null; gaps: { pct: number; gap: [number, number] }[] };
 
 // contributed = yearly 401(k) contributions when known (investment transactions), else null.
-export function matchCheck(profile: { match?: string; income?: string } | undefined, streams: Stream[], monthlyIncome: number | null, contributed: number | null): MatchResult {
+// Outside the US there is no 401(k), so a non-US profile always gets "no-plan" (no empty country = US, as countryOf).
+export function matchCheck(profile: { match?: string; income?: string; country?: string } | undefined, streams: Stream[], monthlyIncome: number | null, contributed: number | null): MatchResult {
+  if (profile?.country && profile.country !== "US") return { status: "no-plan" };
   const m = profile?.match;
   if (!m) return { status: "no-profile" };
   if (m === "Not sure") return { status: "not-sure" };

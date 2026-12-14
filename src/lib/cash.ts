@@ -9,7 +9,7 @@ import { addDays, idleCash, matchCheck, safeToSpend, type Acct, type Stream } fr
 // Loads what the cash insights need and runs the math. Shared by the pages and the AI tools.
 // Own accounts, streams and transactions only: a partner's shared accounts are not the viewer's cash.
 // The AI tools may leave out userId (looked up) and today (New York date when there is no request cookie).
-export async function cashInsights(supabase: SupabaseClient, profile?: { match?: string; income?: string }, opts: { userId?: string; today?: string } = {}) {
+export async function cashInsights(supabase: SupabaseClient, profile?: { match?: string; income?: string; country?: string }, opts: { userId?: string; today?: string } = {}) {
   const today = opts.today ?? todayIn();
   const uid = opts.userId ?? (await supabase.auth.getUser()).data.user?.id;
   if (!uid) throw new Error("Not signed in");

@@ -3,9 +3,11 @@ import { AskButton } from "@/components/Assistant";
 import { Contributions } from "@/components/Contributions";
 import { IdleCash } from "@/components/IdleCash";
 import { MatchCheck } from "@/components/MatchCheck";
+import { PeopleForm } from "@/components/PeopleForm";
 import { ProfileForm, type Profile } from "@/components/ProfileForm";
 import { countryOf, type Country } from "@/lib/countries";
 import { getUser } from "@/lib/data";
+import { NOT_TAX_ADVICE } from "@/lib/tax-config";
 
 const SAVINGS = { icon: PiggyBank, title: "Savings", q: "How big should my emergency fund be given my spending, and where should I keep it?" };
 const US_TOPICS = [
@@ -32,7 +34,10 @@ export default async function Optimize() {
 
   return (
     <div className="grid grid-cols-1 gap-6 @5xl:grid-cols-[1.6fr_1fr] items-start">
-      <ProfileForm initial={profile} />
+      <div className="space-y-6">
+        <ProfileForm initial={profile} />
+        {country.tax === "au" && <PeopleForm />}
+      </div>
       <div className="space-y-3">
         <Contributions profile={profile} />
         {country.tax === "us" && <MatchCheck />}
@@ -50,7 +55,7 @@ export default async function Optimize() {
           ))}
         </section>
         <p className="text-xs text-muted px-1 leading-relaxed">
-          General education, not financial or tax advice. The AI checks current limits on the web, but confirm big decisions with a tax professional.
+          {country.tax === "us" ? "General education, not financial or tax advice. The AI checks current limits on the web, but confirm big decisions with a tax professional." : NOT_TAX_ADVICE}
         </p>
       </div>
     </div>

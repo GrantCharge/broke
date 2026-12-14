@@ -62,8 +62,9 @@ export function ProfileForm({ initial }: { initial: Profile }) {
   const country = countryOf(p.country);
   const region = country.regionLabel;
   const FIELDS = profileFields(p.country); // only the questions that apply in this country
-  const filled = [p.country, ...(region ? [p.state] : []), ...FIELDS.map((f) => p[f.key]), p.credit].filter(Boolean).length;
-  const total = FIELDS.length + 2 + (region ? 1 : 0);
+  // The credit range only picks US cards, so it is asked only where broke has a card list.
+  const filled = [p.country, ...(region ? [p.state] : []), ...FIELDS.map((f) => p[f.key]), ...(country.cards ? [p.credit] : [])].filter(Boolean).length;
+  const total = FIELDS.length + 1 + (country.cards ? 1 : 0) + (region ? 1 : 0);
 
   return (
     <div className="space-y-6">
@@ -108,14 +109,16 @@ export function ProfileForm({ initial }: { initial: Profile }) {
               <Dropdown label={f.label} value={(p[f.key] as string) ?? ""} options={f.options} onChange={(v) => set(f.key, v)} placeholder="Choose one" />
             </Field>
           ))}
+          {country.cards && <>
           <Field label="Credit range">
             <Dropdown label="Credit range" value={p.credit ?? ""} options={BANDS} onChange={(v) => set("credit", v)} placeholder="Choose one" />
           </Field>
           <Field label="Last checked (optional)">
             <input type="month" value={p.creditAsOf ?? ""} max={new Date().toISOString().slice(0, 7)} onChange={(e) => set("creditAsOf", e.target.value)} aria-label="Credit range last checked" className="select" />
           </Field>
+          </>}
         </div>
-        <p className="text-xs text-muted -mt-2">Your credit range picks which cards fit you on the Cards page.</p>
+        {country.cards && <p className="text-xs text-muted -mt-2">Your credit range picks which cards fit you on the Cards page.</p>}
 
         <Field label="Goals">
           <GoalPicker goals={p.goals ?? []} plans={p.goalPlans ?? []} onChange={(goals, goalPlans) => { setP({ ...p, goals, goalPlans: goalPlans as GoalPlan[] }); setSaved(false); }} />
