@@ -1,6 +1,6 @@
 // Run: node src/lib/countries.test.ts
 import assert from "node:assert/strict";
-import { countryOf, guessCountry, wantsAkahu } from "./countries.ts";
+import { countryOf, guessCountry, toolAllowed, wantsAkahu } from "./countries.ts";
 
 assert.equal(guessCountry(["en-NZ", "en"]), "NZ");
 assert.equal(guessCountry(["de"], "Europe/Berlin"), "DE");
@@ -21,5 +21,14 @@ assert.equal(wantsAkahu({ country: "US" }), false);
 assert.equal(wantsAkahu({}), false); // no country means US
 assert.equal(wantsAkahu(null), false);
 assert.equal(wantsAkahu({ country: "US", alsoBanksIn: ["NZ"] }), true);
+
+// Card picks and the 401(k) match check stay out of the AI and MCP tool lists outside the US.
+for (const name of ["card_recommendations", "match_check"]) {
+  assert.equal(toolAllowed(name, "US"), true);
+  assert.equal(toolAllowed(name, undefined), true); // no country set means US
+  assert.equal(toolAllowed(name, "AU"), false);
+  assert.equal(toolAllowed(name, "NZ"), false);
+}
+assert.equal(toolAllowed("safe_to_spend", "AU"), true);
 
 console.log("countries ok");

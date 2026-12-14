@@ -46,6 +46,9 @@ assert.deepEqual(matchGap(100000, [3, 3], 5), [0, 0]);
 assert.equal(matchCheck(undefined, streams, 0, null).status, "no-profile");
 assert.equal(matchCheck({ match: "Not sure" }, streams, 0, null).status, "not-sure");
 assert.equal(matchCheck({ match: "No 401(k)" }, streams, 0, null).status, "no-plan");
+// A non-US profile never gets a 401(k) match check, even with a match answer saved.
+assert.equal(matchCheck({ match: "Match up to 3%", country: "AU" }, streams, 0, null).status, "no-plan");
+assert.notEqual(matchCheck({ match: "Match up to 3%", country: "US" }, streams, 0, null).status, "no-plan");
 assert.equal(matchCheck({ match: "401(k), no match" }, streams, 0, null).status, "no-match");
 assert.equal(matchCheck({ match: "Match up to 3%" }, [], 0, null).status, "no-pay");
 

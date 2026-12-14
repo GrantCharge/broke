@@ -72,8 +72,8 @@ function AkahuCard() {
   const { start, busy, error } = useAkahu();
   return <Card icons={[BankIcon, CreditCardIcon, WalletIcon]} title="Link a bank or card" body="Every NZ bank on your Akahu login" onClick={start} busy={busy && "Importing transactions..."} error={error} />;
 }
-function InvestCard({ link }: { link: LinkState }) {
-  return <Card icons={[ChartLineUpIcon, PiggyBankIcon]} title="Link investments or retirement" body="Brokerage, 401(k), IRA or HSA" onClick={() => link.start(false, "investments")} busy={link.busy && link.kind === "investments" && importing(link)} />;
+function InvestCard({ link, au }: { link: LinkState; au: boolean }) {
+  return <Card icons={[ChartLineUpIcon, PiggyBankIcon]} title="Link investments or retirement" body={au ? "Brokerage or super account" : "Brokerage, 401(k), IRA or HSA"} onClick={() => link.start(false, "investments")} busy={link.busy && link.kind === "investments" && importing(link)} />;
 }
 
 // Plaid Link has its own institution search. Its link token takes no search term (plaid.com/docs/api/link, read 2026-10-22), so this only opens Link.
@@ -222,7 +222,7 @@ export function AddAccounts({ choices, accounts, locale, country, supers = [] }:
         {choices.bank === "plaid" && <PlaidCard link={link} />}
         {choices.plaidMissing && <Card icons={[BankIcon, CreditCardIcon, WalletIcon]} title="Link a bank or card" body="Add your free Plaid keys in Setup first. It takes about 2 minutes." onClick={() => window.location.assign("/setup")} />}
         {(choices.bank === "akahu" || choices.alsoAkahu) && <AkahuCard />}
-        {choices.investments && <InvestCard link={link} />}
+        {choices.investments && <InvestCard link={link} au={country === "AU"} />}
         <ImportStatement accounts={accounts} locale={locale} trigger={(open) => (
           <Card icons={[FileArrowUpIcon]} dark title="Import a statement" body="A CSV, OFX, QFX, QIF or PDF file from your bank" onClick={open} />
         )} />

@@ -2,7 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { profileFields } from "@/lib/advice";
-import { countryOf } from "@/lib/countries";
+import { toolAllowed, countryOf } from "@/lib/countries";
 import { bandLabel, creditOf, monthText } from "@/lib/credit";
 import { allRows, displayName, isIncome, isSpend, TXN_SELECT, type Txn } from "@/lib/data";
 import { cashTools } from "@/lib/llm/tools/cash";
@@ -111,6 +111,7 @@ export const makeTools = (supabase: SupabaseClient, profile: Record<string, unkn
 // The full-detail tools. Only the local model gets these directly; summaryTools wraps the ones that are already totals.
 // Every query runs as the signed-in user and filters to their own rows: RLS alone would add a partner's shared accounts.
 export function fullTools(supabase: SupabaseClient, profile: Record<string, unknown> | undefined, userId: string): Tool[] {
+  const country = typeof profile?.country === "string" ? profile.country : undefined;
   const brief = (t: Txn) => ({ date: t.date, name: displayName(t), amount: t.amount, category: t.category?.label ?? null, account: t.account?.name ?? null, ignored: t.ignored, tags: t.tags?.length ? t.tags : undefined });
   return [
     tool({
@@ -200,5 +201,5 @@ export function fullTools(supabase: SupabaseClient, profile: Record<string, unkn
     ...cardTools(supabase, userId, creditOf(profile)?.band),
     ...subscriptionTools(supabase, profile, userId),
     ...planTools(supabase, userId),
-  ];
+  ].filter((t) => toolAllowed(t.name, country));
 }

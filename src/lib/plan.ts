@@ -307,7 +307,8 @@ export function deterministicMoves(f: Facts, money: Money = usd): Move[] {
   }
 
   // 3. The employer match, counted only as far as spare money covers the extra contribution (dollar for dollar).
-  if (f.match && f.match.gapHigh > 0) {
+  // US only: a 401(k) match does not exist elsewhere.
+  if (f.country === "US" && f.match && f.match.gapHigh > 0) {
     const value = f.match.gapLow || f.match.gapHigh / 2;
     const counted = L.spare == null ? value : Math.min(value, L.spare * 12);
     add({
@@ -331,7 +332,7 @@ export function deterministicMoves(f: Facts, money: Money = usd): Move[] {
       why: `You set paying off debt as a goal. You owe ${names(by.map((x) => `${money(x.total)} on ${label[x.k]}`))}.`,
       steps: [
         "Find the interest rate on each balance.", "Pay every minimum on time, on autopay.", "Put every spare dollar on the highest rate first, usually the card.", "When one is paid off, add its payment to the next one.",
-        ...(by.some((x) => x.k === "student") ? ["For federal student loans, check studentaid.gov for an income-driven plan if payments are too high."] : []),
+        ...(f.country === "US" && by.some((x) => x.k === "student") ? ["For federal student loans, check studentaid.gov for an income-driven plan if payments are too high."] : []),
       ],
       links: [{ label: "See your accounts", url: "/accounts" }],
     });
@@ -363,7 +364,7 @@ export function deterministicMoves(f: Facts, money: Money = usd): Move[] {
   const t = f.tax;
   const rate = t?.rate ?? 0;
   const employee = !!t && t.work !== "Self-employed" && t.work !== "Not working";
-  for (const x of f.room.filter((x) => (x.kind === "hsa" || x.kind === "k401") && x.left >= 500 && t)) {
+  for (const x of f.room.filter((x) => f.country === "US" && (x.kind === "hsa" || x.kind === "k401") && x.left >= 500 && t)) {
     // HSA: payroll contributions stop Dec 31 (and skip Social Security and Medicare tax); direct ones count until the April return date.
     const payroll = x.kind === "k401" || employee;
     const due = payroll ? `${f.today.slice(0, 4)}-12-31` : x.due;
@@ -377,8 +378,10 @@ export function deterministicMoves(f: Facts, money: Money = usd): Move[] {
     });
   }
   // Outside the US: the local accounts in invest.ts, with no tax figure (local rates aren't checked).
+  const US_KINDS = new Set(["hsa", "k401", "ira", "roth"]);
   if (f.country !== "US")
-    for (const x of f.room.filter((x) => x.left >= 100)) {
+    // US account kinds never show outside the US, even if one slips into room.
+    for (const x of f.room.filter((x) => x.left >= 100 && !US_KINDS.has(x.kind))) {
       const g = fundable(f, L, x.left, x.due, money);
       add({
         ref: `room:${x.kind}`, kind: "earn", section: "saving", step: 6, confidence: "low", effort: "30 min", yearly_impact: 0, deadline: x.due, gate: g.gate,
@@ -429,12 +432,15 @@ export function deterministicMoves(f: Facts, money: Money = usd): Move[] {
       links: [{ label: `Apply for ${c.bonusPick.name}`, url: c.bonusPick.url }],
     });
 
+  const us = f.country === "US";
   if (f.idle && f.idle.gain >= 20)
     add({
       ref: "hysa", kind: "signup", step: 7, confidence: "high", effort: "30 min", yearly_impact: f.idle.gain,
-      title: `Move ${money(f.idle.excess)} to a high-yield savings account`,
-      why: `You hold ${money(f.idle.cash)} in cash, ${money(f.idle.excess)} more than 3 months of spending. At a typical high-yield rate that earns about ${money(f.idle.gain)} more a year.`,
-      steps: ["Compare a few high-yield savings accounts at insured banks.", "Open one and link it to your checking.", `Move ${money(f.idle.excess)} and keep 3 months of spending in checking.`],
+      title: `Move ${money(f.idle.excess)} to a ${us ? "high-yield" : "high-interest"} savings account`,
+      why: `You hold ${money(f.idle.cash)} in cash, ${money(f.idle.excess)} more than 3 months of spending. At a typical ${us ? "high-yield" : "high-interest"} rate that earns about ${money(f.idle.gain)} more a year.`,
+      steps: us
+        ? ["Compare a few high-yield savings accounts at insured banks.", "Open one and link it to your checking.", `Move ${money(f.idle.excess)} and keep 3 months of spending in checking.`]
+        : ["Compare a few high-interest savings accounts.", "Open one and link it to your everyday account.", `Move ${money(f.idle.excess)} and keep 3 months of spending in your everyday account.`],
     });
 
   for (const b of f.bills.filter((x) => x.negotiable === "internet" || x.negotiable === "phone"))

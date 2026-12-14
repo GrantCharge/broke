@@ -54,6 +54,18 @@ assert.deepEqual(moves.find((m) => m.ref === "duplicate:video")!.links.map((l) =
 // No card catalogue (outside the US) and no data: nothing made up.
 assert.deepEqual(deterministicMoves({ ...facts, bills: [], priceHikes: [], duplicates: [], idle: null, match: null, room: [], cards: null, rent: null, interest90: 0, tax: null }), []);
 
+// An Australian profile: no US advice, even when a US-only fact slips in.
+const au = deterministicMoves({
+  ...facts, country: "AU", currency: "AUD", state: "", cards: null, tax: null,
+  room: [{ label: "HSA", kind: "hsa", left: 4400, deadline: "April 15, 2027", due: "2027-04-15" }, { label: "Super (before-tax)", kind: "super", left: 10000, deadline: "June 30, 2027", due: "2027-06-30" }],
+  debts: [{ kind: "student", balance: 5000 }], goals: ["Pay off debt"],
+} as Facts);
+const auRefs = au.map((m) => m.ref);
+for (const r of ["match", "room:hsa", "room:k401"]) assert.ok(!auRefs.includes(r), `AU has no ${r}`);
+const auText = au.map((m) => [m.title, m.why, ...m.steps, m.message?.body ?? ""].join(" ")).join(" ");
+assert.doesNotMatch(auText, /401\(k\)|\bIRA\b|\bHSA\b|\bIRS\b|Roth|federal|studentaid|checking/i, "no US terms for AU");
+assert.match(au.find((m) => m.ref === "hysa")!.title, /high-interest/);
+
 // Brackets: Rev. Proc. 2025-32 lower bounds.
 assert.equal(bracketFor("single", 50399), 0.12);
 assert.equal(bracketFor("single", 50400), 0.22);

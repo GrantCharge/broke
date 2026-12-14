@@ -46,6 +46,13 @@ export const OTHER: Country = { code: "XX", name: "Somewhere else", currency: "U
 
 export const countryOf = (code?: string | null): Country => COUNTRIES.find((c) => c.code === code) ?? (code ? { ...OTHER, code } : COUNTRIES[0]);
 
+// Tools that only make sense in some countries. Every AI and MCP tool list goes through this.
+export function toolAllowed(name: string, code?: string | null): boolean {
+  if (name === "card_recommendations") return countryOf(code).cards;
+  if (name === "match_check") return countryOf(code).tax === "us";
+  return true;
+}
+
 // Time zones that name a listed country. First-run picker.
 const TZ: Record<string, string> = {
   "Pacific/Auckland": "NZ", "Europe/London": "GB", "Europe/Dublin": "IE", "Asia/Kolkata": "IN", "Asia/Calcutta": "IN", "Europe/Berlin": "DE",
