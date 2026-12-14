@@ -200,7 +200,7 @@ export default async function Accounts() {
       {!all.length && (
         <section className="card p-10 text-center space-y-2">
           <div className="card-title">No accounts yet</div>
-          <p className="text-sm text-muted">Link a bank to see balances, transactions and recurring charges, and a brokerage, 401(k) or HSA to see what you hold.</p>
+          <p className="text-sm text-muted">Link a bank to see balances, transactions and recurring charges, and a brokerage{user?.user_metadata?.profile?.country === "AU" ? " or super account" : ", 401(k) or HSA"} to see what you hold.</p>
         </section>
       )}
     </div>

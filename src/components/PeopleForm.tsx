@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Dropdown } from "@/components/Dropdown";
-import { AU_LABEL, AU_RESIDENCY, checkPerson, TH_LABEL, TH_RESIDENCY, type Person, type Role } from "@/lib/people";
+import { AU_LABEL, AU_RESIDENCY, checkPerson, isEmptyPartner, TH_LABEL, TH_RESIDENCY, type Person, type Role } from "@/lib/people";
 import { NOT_TAX_ADVICE } from "@/lib/tax-config";
 import { createClient } from "@/utils/supabase/client";
 
@@ -37,8 +37,12 @@ export function PeopleForm() {
       if (err) return setMsg(err);
     }
     const db = createClient();
-    // A partner row with nothing in it is not saved.
-    const rows = people.filter((p) => p.role === "self" || p.name || p.au_residency || p.th_residency || p.birth_date);
+    // An empty partner row removes a partner saved before.
+    if (people.some(isEmptyPartner)) {
+      const { error: gone } = await db.from("people").delete().eq("role", "partner");
+      if (gone) return setMsg("Could not save. Try again.");
+    }
+    const rows = people.filter((p) => !isEmptyPartner(p));
     const { error } = await db.from("people").upsert(rows.map((p) => ({ ...p, name: p.name.trim(), updated_at: new Date().toISOString() })), { onConflict: "user_id,role" });
     setMsg(error ? "Could not save. Try again." : "Saved");
   }

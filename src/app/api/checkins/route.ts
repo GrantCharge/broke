@@ -118,7 +118,7 @@ async function generate(supabase: Sb, user: User, replace: string | null) {
       : { $: fmt.money, day: (d) => new Date(d + "T00:00:00Z").toLocaleDateString(fmt.locale, { month: "short", day: "numeric", timeZone: "UTC" }) });
     const messages = [{ role: "user" as const, content: `Today is ${today}. This week's facts:\n${lines.map((l) => `- ${l}`).join("\n")}` }];
     // No data tools needed: the facts are in the prompt, so the OpenAI-compatible runner gets none.
-    await run({ provider, userId, system: SYSTEM, messages, emit, tools: makeTools(supabase, undefined, userId), compatTools: [] });
+    await run({ provider, userId, system: SYSTEM, messages, emit, tools: makeTools(supabase, profile, userId), compatTools: [] });
     out = out.replace(/^\u001e.*$/gm, "").replace(/—/g, ",").trim();
     // A dollar figure the facts don't have: keep the code wording.
     const newNumber = !sameDollars(out, lines);

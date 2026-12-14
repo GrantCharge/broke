@@ -1,5 +1,6 @@
 // Contribution limits and fund fees. No "@/" imports, so invest.test.ts runs with plain node.
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { AU } from "./tax-config.ts";
 
 // IRS limits by tax year. Sources: 2026 IRS Notice 2025-67 (401(k), IRA) and Rev. Proc. 2025-19 (HSA);
 // 2025 IRS Notice 2024-80 and Rev. Proc. 2024-25. HSA catch-up ($1,000 at 55+) is fixed by law.
@@ -65,7 +66,7 @@ export const LOCAL: Record<string, Local[]> = {
   nz: [{ kind: "kiwisaver", label: "KiwiSaver", start: [7, 1], match: /kiwi\s?saver/i, goal: true,
     limit: fixed(1042.86, "Put in $1,042.86 of your own money by 30 June to get the full $260.72 government contribution (25c per $1). Employer money doesn't count. Ages 16-65, taxable income $180,000 or less") }],
   au: [{ kind: "super", label: "Super (before-tax)", start: [7, 1], match: /super|smsf/i,
-    limit: fixed(32500, "Concessional cap. Your employer's 12% super guarantee counts toward it. The after-tax cap is $130,000") }],
+    limit: fixed(AU.superCaps.value.concessional, "Concessional cap. Your employer's 12% super guarantee counts toward it. The after-tax cap is $" + AU.superCaps.value.afterTax.toLocaleString("en-US")) }],
   uk: [
     { kind: "isa", label: "ISA", start: [4, 6], match: /\bisa\b/i, limit: fixed(20000, "Across all your ISAs. A Lifetime ISA takes up to £4,000 of it") },
     { kind: "pension", label: "Pension", start: [4, 6], match: /pension|sipp/i,

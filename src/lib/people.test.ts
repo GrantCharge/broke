@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { ageOn, checkPerson, thaiResidency, type Person } from "./people.ts";
+import { isEmptyPartner, ageOn, checkPerson, thaiResidency, type Person } from "./people.ts";
 import { NOT_TAX_ADVICE, TH } from "./tax-config.ts";
 
 // Thai residency: 180 days or more.
@@ -24,5 +24,13 @@ for (const v of Object.values(TH)) {
   assert.match(v.source, /^https:\/\//);
 }
 assert.match(NOT_TAX_ADVICE, /not tax advice/);
+
+// An empty partner row is one to delete. "self" is never deleted.
+const blank = { role: "partner" as const, name: "  ", au_residency: null, th_residency: null, birth_date: null };
+assert.equal(isEmptyPartner(blank), true);
+assert.equal(isEmptyPartner({ ...blank, role: "self" }), false);
+assert.equal(isEmptyPartner({ ...blank, name: "Sam" }), false);
+assert.equal(isEmptyPartner({ ...blank, birth_date: "1970-01-01" }), false);
+assert.equal(isEmptyPartner({ ...blank, th_residency: "resident" }), false);
 
 console.log("people ok");

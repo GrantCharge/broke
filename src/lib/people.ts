@@ -30,6 +30,9 @@ export function ageOn(birth: string | null, today: string): number | null {
   return ty - by - (tm < bm || (tm === bm && td < bd) ? 1 : 0);
 }
 
+// A partner with nothing filled in. Saving an empty partner row deletes the partner.
+export const isEmptyPartner = (p: Person) => p.role === "partner" && !p.name.trim() && !p.au_residency && !p.th_residency && !p.birth_date;
+
 // An error message for the form, or null when the person can be saved.
 export function checkPerson(p: Person, today: string): string | null {
   if (p.name.trim().length > 60) return "Use 60 characters or fewer for the name.";
