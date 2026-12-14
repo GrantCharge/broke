@@ -9,7 +9,9 @@
     "app": "node scripts/start.mjs",
     "lint": "eslint",
     "migrate": "node --env-file=.env --env-file-if-exists=.env.local scripts/migrate.mjs",
-    "update": "node scripts/update.mjs"
+    "update": "node scripts/update.mjs",
+    "backup": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/backup.mjs",
+    "restore": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/restore.mjs"
   },
   "dependencies": {
     "@gsap/react": "^2.1.2",
