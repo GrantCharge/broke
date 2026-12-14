@@ -55,7 +55,7 @@ With the `drive.file` scope, broke sees only the files it made. Leave `GDRIVE_FO
 
 ## Check that it works
 
-- Settings, then Your database, shows **Last good backup**. It turns red after 48 hours.
+- Settings, then Database (the card Your data and backups), shows **Last good backup**. It turns red after 48 hours.
 - To take a backup now, run `npm run backup`.
 - To see the stored backups, run `npm run restore -- --list` with the same settings.
 - A failed backup writes a line that starts with `[broke] backup` in the server log, and a row in `public.backup_runs`.
@@ -87,4 +87,4 @@ The test uses a plain Postgres with a small stand-in for Supabase's sign-in tabl
 
 ## Export all my data
 
-Settings, then Your database, has **Export all my data**. It downloads a zip with one CSV file per table and your receipt files, for your account only. Bank access tokens and share links are left out. The zip is not encrypted, so keep it somewhere safe. It is not a backup you can restore.
+Settings, then Database (the card Your data and backups), has **Export all my data**. It downloads a zip with one CSV file per table and your receipt files, for your account only. Bank access tokens and share links are left out. The zip is not encrypted, so keep it somewhere safe. It is not a backup you can restore.
