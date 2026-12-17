@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { Merchant } from "@/components/Merchant";
 import { billOnCards, CARDS, catOf, fitsCredit, ownedCards, withReferrals, type Card } from "@/lib/cards";
 import { referralLinks } from "@/lib/cards-data";
 import { countryOf } from "@/lib/countries";
@@ -69,49 +68,4 @@ export function BillAdvice({ item: { r, rent, unknownCard, o, gainMine, gainOthe
   if (o && o.now > 0) return <p className="text-sm text-muted">Already earning about {money(o.now)} a year on your {o.mine?.card.name ?? "card"}.</p>;
   if (o?.other && gainOther >= 5) return <p className="text-sm text-muted">A {o.other.card.issuer} {o.other.card.name} would earn about {money(gainOther)} a year on it. <Link href="/cards" className="text-ink underline underline-offset-2">Compare cards</Link></p>;
   return null;
-}
-
-export async function BillsOnCards() {
-  const { items, money, country } = await loadBills();
-  if (!items.length) return null;
-  const total = items.reduce((s, x) => s + x.yearly, 0);
-  const switchable = items.filter((x) => x.gainMine >= 1);
-  const gain = switchable.reduce((s, x) => s + x.gainMine, 0);
-  const from = (a: Row["account"]) => {
-    if (!a) return "an account broke can't see";
-    const n = a.custom_name || a.name;
-    return a.mask && !n.includes(a.mask) ? `${n} ··${a.mask}` : n;
-  };
-
-  return (
-    <section className="card overflow-hidden">
-      <div className="p-6 pb-4 space-y-1">
-        <div className="card-title">Your subscriptions and bills</div>
-        <p className="text-sm text-muted">
-          {items.length} that repeat, about {money(total)} a year.
-          {gain >= 1 && <> Paying {switchable.length === 1 ? "one" : switchable.length} with a card you already have would earn about <span className="text-ink font-medium">{money(gain)} a year</span> back.</>}
-        </p>
-      </div>
-      <ul className="divide-y divide-line border-t border-line">
-        {items.map((item) => { const { r, yearly } = item; return (
-          <li key={r.id} className="px-6 py-4 flex gap-3.5">
-            <Merchant name={r.merchant_name} logo={r.logo_url} />
-            <div className="flex-1 min-w-0 space-y-0.5">
-              <div className="flex justify-between gap-3">
-                <span className="font-medium truncate">{billName(r.merchant_name)}</span>
-                <span className="tabular shrink-0">{money(yearly)}<span className="text-muted text-sm"> a year</span></span>
-              </div>
-              <p className="text-sm text-muted">Paid from {from(r.account)}{r.next_date ? `, next on ${new Date(r.next_date + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}` : ""}</p>
-              <BillAdvice item={item} money={money} />
-            </div>
-          </li>
-        ); })}
-      </ul>
-      {country.cards && (
-        <p className="px-6 py-3.5 border-t border-line text-xs text-muted">
-          {CARD_NOTE}
-        </p>
-      )}
-    </section>
-  );
 }

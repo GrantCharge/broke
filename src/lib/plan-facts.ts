@@ -282,11 +282,7 @@ export async function loadPlan(supabase: SupabaseClient, userId: string) {
   };
 }
 
-// The signed-in user's plan and plan facts, loaded once per request however many dashboard cards ask.
-export const myPlan = cache(async () => {
-  const { supabase, user } = await getUser();
-  return loadPlan(supabase, user!.id);
-});
+// The signed-in user's plan facts, loaded once per request however many dashboard cards ask.
 export const myPlanFacts = cache(async () => {
   const { supabase, user } = await getUser();
   return planFacts(supabase, user!.id, user!.user_metadata?.profile ?? {}, ymd(await userToday()), myCashInsights());

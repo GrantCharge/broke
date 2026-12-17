@@ -101,11 +101,6 @@ export async function moneyByMonth(supabase: SupabaseClient, start: string, end?
   if (error) throw new Error(error.message);
   return ((data ?? []) as MonthRow[]).map((r) => ({ ...r, spend: Number(r.spend), income: Number(r.income), n: Number(r.n) }));
 }
-export async function spendByDay(supabase: SupabaseClient, start: string, end?: string) {
-  const { data, error } = await supabase.rpc("spend_by_day", { start_date: start, end_date: end ?? null });
-  if (error) throw new Error(error.message);
-  return ((data ?? []) as { day: string; spend: number }[]).map((r) => ({ day: r.day, spend: Number(r.spend) }));
-}
 // The user's typical month: income and spend averaged over the last 3 full months (typicalMonth in insights.ts has
 // the rule). The one source for "about $X a month" income on every page. Null until there is a full month.
 export async function typicalMonthly(supabase: SupabaseClient, userId: string, today: string) {

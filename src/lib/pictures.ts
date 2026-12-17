@@ -27,14 +27,6 @@ export function jobImages(images: ChatImage[] | undefined): ChatImage[] {
   return (images ?? []).filter((i) => MIME.test(i.mime) && i.data.length <= MAX_IMAGE_B64 && i.data.length % 4 === 0 && B64.test(i.data)).slice(0, MAX_IMAGES);
 }
 
-export function imageExt(mime: string): string {
-  if (mime === "image/jpeg") return "jpg";
-  if (mime === "image/png") return "png";
-  if (mime === "image/webp") return "webp";
-  if (mime === "image/gif") return "gif";
-  return "img";
-}
-
 /** One Claude stream-json user message: the text, then the pictures. Tools stay off; this is not a file path. */
 export function claudeImageInput(text: string, images: ChatImage[]): string {
   return JSON.stringify({
