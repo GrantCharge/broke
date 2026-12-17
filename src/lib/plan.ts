@@ -23,7 +23,6 @@ export const KIND_LABEL: Record<Kind, string> = {
 // What a move is about: its colour and icon on the page.
 export const SECTIONS = ["spending", "debt", "saving", "tax", "bills", "cards"] as const;
 export type Section = (typeof SECTIONS)[number];
-export const SECTION_LABEL: Record<Section, string> = { spending: "Spending", tax: "Taxes", debt: "Debt and interest", bills: "Bills and subscriptions", cards: "Cards and rewards", saving: "Saving and investing" };
 // Code-built moves set their own section; a move the AI adds (or a row from before 0019) falls back on its ref, then its kind.
 export function sectionOf(m: { ref?: string | null; kind: Kind; section?: string | null }): Section {
   if (m.section && (SECTIONS as readonly string[]).includes(m.section)) return m.section as Section;
@@ -38,9 +37,6 @@ export function sectionOf(m: { ref?: string | null; kind: Kind; section?: string
 // The priority ladder: the usual order in mainstream personal-finance guidance. The page sorts and groups by it.
 export const STEPS = [1, 2, 3, 4, 5, 6, 7] as const;
 export type Step = (typeof STEPS)[number];
-export const STEP_LABEL: Record<Step, string> = {
-  1: "Stop the bleeding", 2: "Starter emergency fund", 3: "Employer match", 4: "Pay off debt", 5: "Full emergency fund", 6: "Tax-advantaged saving", 7: "Smaller wins",
-};
 // Rows from before 0021 (and moves the AI adds) get their step from the ref.
 export function stepOf(m: { ref?: string | null; kind: Kind; step?: number | null }): Step {
   if (m.step && (STEPS as readonly number[]).includes(m.step)) return m.step as Step;

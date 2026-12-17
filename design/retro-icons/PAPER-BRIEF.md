@@ -11,8 +11,7 @@ The app: broke, a money app. Its logo is a 2006 brick phone with a green LCD
 (`src/components/Logo.tsx`). Real screens to base everything on (Read them):
 - `design/retro-icons/sidebar-live.png`: the real sidebar with the current Aqua retro icons
 - `design/retro-icons/all.png`: those icons large
-- the current Aqua icon SVG code: `src/components/retro/GroupA.tsx`, `GroupB.tsx`, `GroupC.tsx`
-(all paths under ~/Documents/broke)
+(all paths under ~/Documents/broke). The SVG components that drew those icons have been removed. The screenshots are the reference.
 
 ## The 13 icons (every icon style must draw all of them)
 Dashboard, Transactions, Spending, Budgets, Recurring, then the "Grow" group: Accounts, For you,
