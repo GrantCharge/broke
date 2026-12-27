@@ -29,13 +29,23 @@ export function payName(s: string): string {
     .replace(/[#*]+/g, " ");
 }
 
+const closeCache = new Map<string, { pay: string; words: Set<string>; list: string[] }>();
+const closeInfo = (s: string) => {
+  let x = closeCache.get(s);
+  if (!x) {
+    const pay = payName(s);
+    const list = cleanName(pay).split(" ").filter((w) => w.length >= 5 && !STOP.has(w));
+    x = { pay, list, words: new Set(list) };
+    if (closeCache.size > 2000) closeCache.clear();
+    closeCache.set(s, x);
+  }
+  return x;
+};
 export function merchantsClose(a: string, b: string): boolean {
-  const x = payName(a);
-  const y = payName(b);
-  if (merchantsMatch(x, y)) return true;
-  const words = (s: string) => cleanName(s).split(" ").filter((w) => w.length >= 5 && !STOP.has(w));
-  const right = new Set(words(y));
-  return words(x).some((w) => right.has(w));
+  const x = closeInfo(a);
+  const y = closeInfo(b);
+  if (merchantsMatch(x.pay, y.pay)) return true;
+  return x.list.some((w) => y.words.has(w));
 }
 
 function daysBetween(a: string, b: string): number | null {
@@ -138,14 +148,18 @@ export function rateBook(rows: RateRow[]): RateBook {
     byDate.set(d, m);
   }
   const dates = [...byDate.keys()].sort();
+  const tables = new Map<string, Map<string, number> | null>();
   const table = (date: string) => {
-    let best: string | undefined;
-    for (const d of dates) {
-      if (d <= date) best = d;
-      else break;
+    if (tables.has(date)) return tables.get(date)!;
+    let lo = 0, hi = dates.length - 1, best = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (dates[mid] <= date) { best = mid; lo = mid + 1; }
+      else hi = mid - 1;
     }
-    if (best) return byDate.get(best) ?? null;
-    return dates.length ? byDate.get(dates[0]) ?? null : null;
+    const row = best >= 0 ? (byDate.get(dates[best]) ?? null) : dates.length ? (byDate.get(dates[0]) ?? null) : null;
+    tables.set(date, row);
+    return row;
   };
   return (from, to, date) => {
     const f = from.toUpperCase();

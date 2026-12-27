@@ -30,20 +30,22 @@ export async function GET() {
   try {
     const files: { name: string; data: Buffer }[] = [];
     const add = (name: string, text: string) => files.push({ name, data: Buffer.from(text) });
+    const [tables, categories, shares, receipts] = await Promise.all([
+      Promise.all(EXPORT_TABLES.map((t) => all((a, b) => db.from(t.table).select(t.columns).eq("user_id", user.id).order(t.order ?? "id").range(a, b)))),
+      // Your own categories and the built-in ones your transactions point at.
+      all((a, b) => db.from("categories").select("*").or(`user_id.eq.${user.id},user_id.is.null`).order("id").range(a, b)),
+      // Sharing, without the invite secret.
+      all((a, b) =>
+        db.from("shares").select("id, owner_id, owner_email, partner_email, partner_id, expires_at, accepted_at, created_at")
+          .or(`owner_id.eq.${user.id},partner_id.eq.${user.id}`).order("id").range(a, b)),
+      all((a, b) =>
+        db.from("receipts").select("id, user_id, transaction_id, external_id, merchant, amount, currency, date, note, category_id, file_name, assistant_name, created_at")
+          .eq("user_id", user.id).order("id").range(a, b)),
+    ]);
     add("profile.json", JSON.stringify({ email: user.email, profile: user.user_metadata?.profile ?? {}, exportedAt: new Date().toISOString() }, null, 2));
-    for (const t of EXPORT_TABLES) {
-      add(`${t.table}.csv`, toCsv(await all((a, b) => db.from(t.table).select(t.columns).eq("user_id", user.id).order(t.order ?? "id").range(a, b))));
-    }
-    // Your own categories and the built-in ones your transactions point at.
-    add("categories.csv", toCsv(await all((a, b) => db.from("categories").select("*").or(`user_id.eq.${user.id},user_id.is.null`).order("id").range(a, b))));
-    // Sharing, without the invite secret.
-    add("shares.csv", toCsv(await all((a, b) =>
-      db.from("shares").select("id, owner_id, owner_email, partner_email, partner_id, expires_at, accepted_at, created_at")
-        .or(`owner_id.eq.${user.id},partner_id.eq.${user.id}`).order("id").range(a, b))));
-
-    const receipts = await all((a, b) =>
-      db.from("receipts").select("id, user_id, transaction_id, external_id, merchant, amount, currency, date, note, category_id, file_name, assistant_name, created_at")
-        .eq("user_id", user.id).order("id").range(a, b));
+    EXPORT_TABLES.forEach((t, i) => add(`${t.table}.csv`, toCsv(tables[i])));
+    add("categories.csv", toCsv(categories));
+    add("shares.csv", toCsv(shares));
     add("receipts.csv", toCsv(receipts));
     // Files a few at a time: each can be 1.5 MB.
     for (let i = 0; i < receipts.length; i += 20) {

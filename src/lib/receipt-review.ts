@@ -58,9 +58,9 @@ async function homeOf(userId: string): Promise<string> {
 async function accountCurrencies(ids: string[]): Promise<Map<string, string | null>> {
   const map = new Map<string, string | null>();
   const db = createAdminClient();
-  for (const c of chunks([...new Set(ids)], 200)) {
-    if (!c.length) continue;
-    const { data, error } = await db.from("accounts").select("id, currency").in("id", c);
+  const groups = chunks([...new Set(ids)], 200).filter((c) => c.length);
+  const results = await Promise.all(groups.map((c) => db.from("accounts").select("id, currency").in("id", c)));
+  for (const { data, error } of results) {
     if (error) fail(error);
     for (const a of data ?? []) map.set(a.id as string, (a.currency as string | null) ?? null);
   }
@@ -99,14 +99,16 @@ export async function listMatches(userId: string, receiptId: string): Promise<{ 
   if (error) fail(error);
   if (!data) return { matches: [], createLine: "That receipt isn't in your accounts.", closed: true, receipt: null };
   const category = labelOf(data.category);
-  const home = await homeOf(userId);
   const currency = (data.currency as string | null) ?? null;
   const receipt = { merchant: data.merchant as string, amount: Number(data.amount), currency, date: data.date as string };
   if (data.transaction_id) return { matches: [], createLine: "This receipt is already reviewed.", closed: true, receipt };
 
   const since = addDays(data.date as string, -10);
   const until = addDays(data.date as string, 10);
-  const txns = await db.from("transactions").select("id, date, amount, name, merchant_name, custom_name, note, currency, account_id, pending, ignored").eq("user_id", userId).gte("date", since).lte("date", until).order("date", { ascending: false }).limit(500);
+  const [home, txns] = await Promise.all([
+    homeOf(userId),
+    db.from("transactions").select("id, date, amount, name, merchant_name, custom_name, note, currency, account_id, pending, ignored").eq("user_id", userId).gte("date", since).lte("date", until).order("date", { ascending: false }).limit(500),
+  ]);
   if (txns.error) fail(txns.error);
   const rows = ((txns.data ?? []) as TxnRow[]).filter((t) => !t.ignored);
   const accounts = await accountCurrencies(rows.map((t) => t.account_id));
@@ -212,16 +214,18 @@ export async function duplicateMarks(userId: string, incoming: Incoming[]): Prom
   const manuals = (filedQ.data ?? []) as TxnRow[];
   if (!manuals.length) return new Map();
   const linked = new Set<string>();
-  for (const c of chunks(manuals.map((t) => t.id), 200)) {
-    const recs = await db.from("receipts").select("transaction_id").eq("user_id", userId).in("transaction_id", c);
+  const recLists = await Promise.all(chunks(manuals.map((t) => t.id), 200).map((c) => db.from("receipts").select("transaction_id").eq("user_id", userId).in("transaction_id", c)));
+  for (const recs of recLists) {
     if (recs.error) fail(recs.error);
     for (const r of recs.data ?? []) if (r.transaction_id) linked.add(r.transaction_id as string);
   }
   const filed = manuals.filter((t) => linked.has(t.id));
   if (!filed.length) return new Map();
 
-  const accounts = await accountCurrencies([...rows.map((t) => t.accountId), ...filed.map((t) => t.account_id)]);
-  const home = await homeOf(userId);
+  const [accounts, home] = await Promise.all([
+    accountCurrencies([...rows.map((t) => t.accountId), ...filed.map((t) => t.account_id)]),
+    homeOf(userId),
+  ]);
   const incomingCharges: Charge[] = rows.map((t) => ({
     id: t.key,
     merchant: [t.merchant, t.name].filter(Boolean).join(" "),

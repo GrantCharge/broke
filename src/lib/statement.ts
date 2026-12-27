@@ -11,23 +11,58 @@ export type Parsed = { kind: "csv"; table: Table; mapping: Mapping } | { kind: "
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const pad = (n: number) => String(n).padStart(2, "0");
 
+const daysInMonth = (y: number, m: number) => (m === 2 ? (y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0) ? 29 : 28) : m === 4 || m === 6 || m === 9 || m === 11 ? 30 : 31);
+const digits = (s: string, a: number, b: number) => {
+  if (a >= b) return -1;
+  let n = 0;
+  for (let i = a; i < b; i++) {
+    const c = s.charCodeAt(i) - 48;
+    if (c < 0 || c > 9) return -1;
+    n = n * 10 + c;
+  }
+  return n;
+};
 // "1/10/2026", "2026/10/01", "01-10-26", "1 Oct 2026", "Oct 1, 2026", "20261001", "2026-10-01 09:30", "1/10'26" (QIF).
 export function parseDate(raw: string, order: DateOrder): string | null {
-  const s = raw.trim().replace(/'/g, "/").replace(/[T\s]\d{1,2}:\d{2}.*$/, "");
-  let y: number, m: number, d: number;
-  let p: RegExpMatchArray | null;
-  if ((p = s.match(/^(\d{4})(\d{2})(\d{2})/))) [y, m, d] = [+p[1], +p[2], +p[3]];
-  else if ((p = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/))) [y, m, d] = [+p[1], +p[2], +p[3]];
-  else if ((p = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2}|\d{4})$/))) {
-    [d, m] = order === "mdy" ? [+p[2], +p[1]] : [+p[1], +p[2]];
-    y = +p[3];
-  } else if ((p = s.match(/^(\d{1,2})[-\s/]([a-z]{3})[a-z]*[-\s/,]+(\d{2}|\d{4})$/i))) [d, m, y] = [+p[1], MONTHS.indexOf(p[2].toLowerCase()) + 1, +p[3]];
-  else if ((p = s.match(/^([a-z]{3})[a-z]*\s+(\d{1,2}),?\s+(\d{4})$/i))) [m, d, y] = [MONTHS.indexOf(p[1].toLowerCase()) + 1, +p[2], +p[3]];
-  else return null;
+  let s = raw.trim();
+  if (s.includes("'")) s = s.replace(/'/g, "/");
+  if (/[T\s]\d{1,2}:\d{2}/.test(s)) s = s.replace(/[T\s]\d{1,2}:\d{2}.*$/, "");
+  let y = 0, m = 0, d = 0, got = false;
+  // Fast numeric forms (most bank rows).
+  if (s.length >= 8) {
+    const a = digits(s, 0, 4), b = digits(s, 4, 6), c = digits(s, 6, 8);
+    if (a >= 0 && b >= 0 && c >= 0) { y = a; m = b; d = c; got = true; }
+  }
+  if (!got) {
+    let sep1 = -1, sep2 = -1, bad = false;
+    for (let i = 0; i < s.length; i++) {
+      const c = s[i];
+      if (c === "-" || c === "/" || c === ".") {
+        if (sep1 < 0) sep1 = i;
+        else if (sep2 < 0) sep2 = i;
+        else { bad = true; break; }
+      }
+    }
+    if (!bad && sep1 > 0 && sep2 > sep1) {
+      const p2 = sep2 - sep1 - 1, p3 = s.length - sep2 - 1;
+      const a = digits(s, 0, sep1), b = digits(s, sep1 + 1, sep2), c = digits(s, sep2 + 1, s.length);
+      if (a >= 0 && b >= 0 && c >= 0) {
+        if (sep1 === 4 && p2 >= 1 && p2 <= 2 && p3 >= 1 && p3 <= 2) { y = a; m = b; d = c; got = true; }
+        else if (sep1 >= 1 && sep1 <= 2 && p2 >= 1 && p2 <= 2 && (p3 === 2 || p3 === 4)) {
+          [d, m] = order === "mdy" ? [b, a] : [a, b]; y = c; got = true;
+        }
+      }
+    }
+  }
+  if (!got) {
+    let p: RegExpMatchArray | null;
+    if ((p = s.match(/^(\d{1,2})[-\s/]([a-z]{3})[a-z]*[-\s/,]+(\d{2}|\d{4})$/i))) [d, m, y] = [+p[1], MONTHS.indexOf(p[2].toLowerCase()) + 1, +p[3]];
+    else if ((p = s.match(/^([a-z]{3})[a-z]*\s+(\d{1,2}),?\s+(\d{4})$/i))) [m, d, y] = [MONTHS.indexOf(p[1].toLowerCase()) + 1, +p[2], +p[3]];
+    else return null;
+  }
   if (y < 100) y += 2000;
-  if (m < 1 || m > 12 || d < 1 || d > 31) return null;
-  const iso = `${y}-${pad(m)}-${pad(d)}`;
-  return new Date(iso + "T00:00:00Z").getUTCDate() === d ? iso : null; // rejects 31 Feb
+  if (m < 1 || m > 12 || d < 1 || d > daysInMonth(y, m)) return null;
+  return `${y}-${pad(m)}-${pad(d)}`;
 }
 
 const NUMERIC_DATE = /^(\d{1,2})[-/.](\d{1,2})[-/.]\d{2,4}/;
@@ -47,19 +82,40 @@ export function dateOrder(values: string[], locale: string): DateOrder {
   return i("month") < i("day") ? "mdy" : "dmy";
 }
 
+const decimalSep = new Map<string, string>();
+const decimalOf = (locale: string) => {
+  let d = decimalSep.get(locale);
+  if (d === undefined) decimalSep.set(locale, (d = new Intl.NumberFormat(locale).format(1.5)[1]));
+  return d;
+};
+
 // "1,234.56", "1.234,56", "1,25,000.00", "-$45.20", "(12.00)", "12.00 DR", "£3.50". Empty or "-" = null.
 export function parseAmount(raw: string, locale = "en-US"): number | null {
   let s = raw.trim();
   if (!s || s === "-") return null;
-  let neg = /^\(.*\)$/.test(s) || /-/.test(s.replace(/\d[-]\d/g, "")) || /\bDR\.?$/i.test(s);
-  s = s.replace(/[^\d.,]/g, "");
-  if (!/\d/.test(s)) return null;
+  let neg: boolean;
+  // Fast path for plain signed numbers.
+  let plain = true, start = 0;
+  if (s[0] === "-" || s[0] === "+") { start = 1; if (start === s.length) return null; }
+  for (let i = start; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if ((c < 48 || c > 57) && c !== 46 && c !== 44) { plain = false; break; }
+  }
+  if (plain) {
+    neg = s[0] === "-";
+    s = s.slice(start);
+    if (!/\d/.test(s)) return null;
+  } else {
+    neg = /^\(.*\)$/.test(s) || /-/.test(s.replace(/\d[-]\d/g, "")) || /\bDR\.?$/i.test(s);
+    s = s.replace(/[^\d.,]/g, "");
+    if (!/\d/.test(s)) return null;
+  }
   const last = Math.max(s.lastIndexOf("."), s.lastIndexOf(","));
   const sep = s[last];
   // Both marks: the last is the decimal. One mark used once: decimal unless 3 digits follow, then the country decides.
   const isDecimal = last >= 0 && (
     (s.includes(".") && s.includes(","))
-    || (s.split(sep).length === 2 && (s.length - last - 1 !== 3 || sep === new Intl.NumberFormat(locale).format(1.5)[1]))
+    || (s.indexOf(sep) === last && (s.length - last - 1 !== 3 || sep === decimalOf(locale)))
   );
   const n = isDecimal ? Number(s.slice(0, last).replace(/[.,]/g, "") + "." + s.slice(last + 1)) : Number(s.replace(/[.,]/g, ""));
   if (!Number.isFinite(n)) return null;
@@ -69,29 +125,40 @@ export function parseAmount(raw: string, locale = "en-US"): number | null {
 
 // RFC 4180-ish: quoted fields, "" escapes, newlines inside quotes.
 function splitRows(text: string, delim: string): string[][] {
+  if (!text.includes('"')) {
+    const rows = text.split(/\r\n|\r|\n/).map((line) => line.split(delim).map((x) => x.trim()));
+    return rows.filter((r) => r.some(Boolean));
+  }
   const rows: string[][] = [];
   let row: string[] = [], cell = "", q = false;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
+  const n = text.length;
+  for (let i = 0; i < n;) {
     if (q) {
-      if (c === '"' && text[i + 1] === '"') {
-        cell += c;
-        i++;
+      const qi = text.indexOf('"', i);
+      if (qi < 0) { cell += text.slice(i); break; }
+      cell += text.slice(i, qi);
+      if (text[qi + 1] === '"') { cell += '"'; i = qi + 2; }
+      else { q = false; i = qi + 1; }
+    } else if (text[i] === '"') {
+      q = true;
+      i++;
+    } else {
+      const d = delim.charCodeAt(0);
+      let stop = i;
+      while (stop < n) {
+        const c = text.charCodeAt(stop);
+        if (c === d || c === 34 || c === 10 || c === 13) break;
+        stop++;
       }
-      else if (c === '"') q = false;
-      else cell += c;
-    } else if (c === '"') q = true;
-    else if (c === delim) {
-      row.push(cell);
-      cell = "";
+      cell += text.slice(i, stop);
+      if (stop >= n) break;
+      const c = text[stop];
+      if (c === delim) { row.push(cell); cell = ""; i = stop + 1; }
+      else if (c === "\n" || c === "\r") {
+        row.push(cell); rows.push(row); row = []; cell = "";
+        i = stop + 1 + (c === "\r" && text[stop + 1] === "\n" ? 1 : 0);
+      } else { q = true; i = stop + 1; }
     }
-    else if (c === "\n" || c === "\r") {
-      if (c === "\r" && text[i + 1] === "\n") i++;
-      row.push(cell);
-      rows.push(row);
-      row = [];
-      cell = "";
-    } else cell += c;
   }
   if (cell || row.length) rows.push([...row, cell]);
   return rows.map((r) => r.map((x) => x.trim())).filter((r) => r.some(Boolean));
@@ -106,6 +173,7 @@ export function readTable(text: string): Table {
   let best: string[][] = [];
   let bestScore = -1;
   for (const d of [",", ";", "\t", "|"]) {
+    if (!clean.includes(d)) continue;
     const rows = splitRows(clean, d);
     const counts = new Map<number, number>();
     for (const r of rows) if (r.length > 1) counts.set(r.length, (counts.get(r.length) ?? 0) + 1);
@@ -184,7 +252,12 @@ export function applyMapping(t: Table, m: Mapping, locale: string): { rows: Row[
 
 // OFX 1.x (SGML, unclosed tags) and 2.x (XML). TRNAMT is negative for money out. FITID is the bank's own id.
 function parseOfx(text: string): Row[] {
-  const tag = (block: string, t: string) => block.match(new RegExp(`<${t}>([^<\\r\\n]*)`, "i"))?.[1].trim() ?? "";
+  const tags = new Map<string, RegExp>();
+  const tag = (block: string, t: string) => {
+    let re = tags.get(t);
+    if (!re) tags.set(t, (re = new RegExp(`<${t}>([^<\\r\\n]*)`, "i")));
+    return block.match(re)?.[1].trim() ?? "";
+  };
   const rows: Omit<Row, "key">[] = [];
   const ids: string[] = [];
   for (const b of text.split(/<STMTTRN>/i).slice(1)) {

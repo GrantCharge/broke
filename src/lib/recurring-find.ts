@@ -39,15 +39,23 @@ const MONTHS: Record<string, number> = { MONTHLY: 1, QUARTERLY: 3, ANNUALLY: 12 
 export function nextAfter(last: string, frequency: Found["frequency"], today: string) {
   const months = MONTHS[frequency];
   const [y, m, d] = last.split("-").map(Number);
-  for (let i = 1; ; i++) {
-    let next: string;
-    if (months) {
-      const t = new Date(Date.UTC(y, m - 1 + i * months, 1));
-      const dim = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate();
-      next = ymd(day(t.toISOString().slice(0, 10)) + Math.min(d, dim) - 1); // the 31st becomes the 30th in a short month
-    } else next = ymd(day(last) + i * (frequency === "WEEKLY" ? 7 : 14));
-    if (next >= today) return next;
+  if (!months) {
+    const step = frequency === "WEEKLY" ? 7 : 14;
+    const gap = day(today) - day(last);
+    const i = Math.max(1, Math.ceil(gap / step));
+    return ymd(day(last) + i * step);
   }
+  const startMonth = y * 12 + (m - 1);
+  const todayMonth = Number(today.slice(0, 4)) * 12 + Number(today.slice(5, 7)) - 1;
+  const on = (i: number) => {
+    const t = new Date(Date.UTC(y, m - 1 + i * months, 1));
+    const dim = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate();
+    return ymd(day(t.toISOString().slice(0, 10)) + Math.min(d, dim) - 1); // the 31st becomes the 30th in a short month
+  };
+  let i = Math.max(1, Math.floor((todayMonth - startMonth) / months));
+  while (i > 1 && on(i - 1) >= today) i--;
+  while (on(i) < today) i++;
+  return on(i);
 }
 
 export function findRecurring(rows: FindRow[], today: string): Found[] {
@@ -57,7 +65,9 @@ export function findRecurring(rows: FindRow[], today: string): Found[] {
     const name = cleanName(r.name);
     if (!name) continue;
     const key = `${r.amount < 0 ? "in" : "out"}:${name}`;
-    groups.set(key, [...(groups.get(key) ?? []), r]);
+    const g = groups.get(key);
+    if (g) g.push(r);
+    else groups.set(key, [r]);
   }
   const out: Found[] = [];
   for (const [key, rs] of groups) {
