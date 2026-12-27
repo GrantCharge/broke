@@ -1,6 +1,7 @@
 // Run: node src/lib/plan.test.ts
 import assert from "node:assert/strict";
-import { allowLinks, carryStatus, deterministicMoves, DOUBT_NOTE, KEEP_MIN, parsePlan, sanity, sectionOf, whyLine, type Facts } from "./plan.ts";
+import { allowLinks, carryStatus, deterministicMoves, DOUBT_NOTE, KEEP_MIN, sanity, sectionOf, whyLine, type Facts } from "./plan.ts";
+import { parsePlan } from "./plan-schema.ts";
 import { bracketFor, IRS, marginalRate } from "./tax.ts";
 
 const rates = (other: number, more: Partial<Record<string, number>> = {}) => ({ dining: other, groceries: other, travel: other, transport: other, entertainment: other, other, ...more });
