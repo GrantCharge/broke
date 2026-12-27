@@ -53,20 +53,22 @@ const ago = (iso: string) => {
 export default async function Accounts() {
   const { supabase, user } = await getUser();
   // Manual accounts (from "Add transaction") have no Plaid item; balance (migration 0014) is the starting balance less what went out.
-  const [{ data }, { data: manual }] = await Promise.all([
+  const [{ data }, { data: manual }, { data: firsts }] = await Promise.all([
     supabase
       .from("plaid_items")
       .select("id, institution_name, institution_logo, institution_color, last_synced_at, status, error, provider, accounts(id, name, official_name, custom_name, mask, type, subtype, current_balance, currency, home:home_balance, second:second_balance, included, holdings(id, name, ticker, type, quantity, value, cost_basis))")
       .order("created_at"),
     supabase.from("accounts").select("id, name, custom_name, mask, type, subtype, current_balance:balance, currency, home:home_balance, second:second_balance, included").eq("manual", true).eq("user_id", user!.id),
+    supabase.rpc("account_first_dates"),
   ]);
   const items = (data ?? []) as unknown as Item[];
   // How far back each bank's transactions go, so a short history doesn't read as a strange month.
-  const since = new Map(await Promise.all(items.map(async (i) => {
-    const ids = i.accounts.map((a) => a.id);
-    const { data: first } = ids.length ? await supabase.from("transactions").select("date").in("account_id", ids).order("date").limit(1) : { data: [] };
-    return [i.id, (first?.[0]?.date as string | undefined) ?? null] as const;
-  })));
+  // One query for every account (account_first_dates, migration 0040), not one per bank connection.
+  const firstByAccount = new Map(((firsts ?? []) as { account_id: string; first_date: string | null }[]).map((r) => [r.account_id, r.first_date]));
+  const since = new Map(items.map((i) => {
+    const dates = i.accounts.map((a) => firstByAccount.get(a.id)).filter((d): d is string => !!d).sort();
+    return [i.id, dates[0] ?? null] as const;
+  }));
   const manualItem = { id: "manual", institution_name: "Added by you", institution_logo: null, institution_color: null, last_synced_at: null, accounts: [] };
   const all = [
     ...items.flatMap((i) => i.accounts.map((a) => ({ ...a, item: i }))),
