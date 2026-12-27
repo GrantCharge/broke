@@ -5,6 +5,7 @@ on:
   workflow_dispatch:
 jobs:
   install:
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -15,13 +16,29 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
       - name: Start broke with no keys and check the setup page
         shell: bash
         env:
           BROKE_NO_OPEN: "1"
         run: |
           node scripts/start.mjs > start.log 2>&1 &
-          for i in $(seq 1 120); do grep -q "broke is running" start.log && break; sleep 3; done
+          pid=$!
+          for i in $(seq 1 120); do
+            grep -q "broke is running" start.log && break
+            if ! kill -0 "$pid" 2>/dev/null; then
+              echo "start.mjs exited before broke was ready" >&2
+              cat start.log
+              exit 1
+            fi
+            sleep 3
+          done
           cat start.log
-          curl -fsS http://localhost:3000/setup | grep -q "Set up broke"
-          curl -fsS http://localhost:3000/api/setup/status | grep -q '"canWrite":true'
+          if ! grep -q "broke is running" start.log; then
+            echo "broke did not report ready within 6 minutes" >&2
+            exit 1
+          fi
+          curl -fsS --max-time 15 http://localhost:3000/setup -o setup.html
+          grep -q "Set up broke" setup.html
+          curl -fsS --max-time 15 http://localhost:3000/api/setup/status -o status.json
+          grep -q '"canWrite":true' status.json
