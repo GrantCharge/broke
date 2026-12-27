@@ -5,7 +5,8 @@ import { aiAllowed, levelOf, namesFor, pickProvider, planForModel, type Picked }
 import { mask } from "@/lib/privacy";
 import { providersFor } from "@/lib/llm/providers";
 import { makeTools, type ChatMessage } from "@/lib/llm/shared";
-import { carryStatus, deterministicMoves, ladder, parsePlan, PLAN_SYSTEM, type Facts, type Move, type Status } from "@/lib/plan";
+import { carryStatus, deterministicMoves, ladder, PLAN_SYSTEM, type Facts, type Move, type Status } from "@/lib/plan";
+import { parsePlan } from "@/lib/plan-schema";
 import { errors, loadPlan, planFacts, running } from "@/lib/plan-facts";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { createClient } from "@/utils/supabase/server";
