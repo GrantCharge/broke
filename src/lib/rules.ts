@@ -93,7 +93,7 @@ export function validRules(proposed: unknown, cats: { id: string; label: string 
   for (const p of proposed.slice(0, 20)) {
     const match = typeof p?.match === "string" ? p.match.trim().slice(0, 80) : "";
     const c = cats.find((x) => typeof p?.category === "string" && x.label.toLowerCase() === p.category.trim().toLowerCase());
-    if (match.length < 2 || !c) continue;
+    if ((match.match(/\p{L}/gu)?.length ?? 0) < 2 || !c) continue;
     const direction = p.direction === "in" || p.direction === "out" ? p.direction : null;
     if (!out.some((r) => r.match.toLowerCase() === match.toLowerCase() && r.direction === direction)) out.push({ match, direction, category_id: c.id, category: c.label });
   }

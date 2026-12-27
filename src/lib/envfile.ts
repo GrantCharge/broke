@@ -69,7 +69,9 @@ export function updateEnvText(text: string, updates: Record<string, string>): st
   const left = { ...updates };
   const lines = text.split(/\r?\n/).filter((line, i, all) => i < all.length - 1 || line !== "").flatMap((line) => {
     const k = line.match(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/)?.[1];
-    if (!k || !(k in left)) return [line];
+    if (!k || !(k in updates)) return [line];
+    // Update the first line and drop later duplicates, so parseEnv reads the new value back.
+    if (!(k in left)) return [];
     const v = left[k];
     delete left[k];
     return v === "" ? [] : [`${k}=${quote(v)}`];

@@ -34,11 +34,17 @@ export const money0 = (n: number | null | undefined, cur?: string | null, f = sc
 // Plaid sign: positive = money out. Shown as plain amount; money in gets a "+".
 export const signed = (amount: number, cur?: string | null, f = scope()) => (amount < 0 ? `+${money(-amount, cur, f)}` : money(amount, cur, f));
 
+const decimalParts = new Map<string, { dec: string; re: RegExp }>();
 // What the user typed ("12,50" in Germany, "$1,200.00" in the US) as a number, NaN when it isn't one.
 export const parseAmount = (s: string, f = scope()) => {
-  const dec = new Intl.NumberFormat(f.locale).formatToParts(1.5).find((p) => p.type === "decimal")?.value ?? ".";
-  const clean = s.replace(new RegExp(`[^0-9${dec === "." ? "\\." : dec}-]`, "g"), "");
-  return clean ? Number(clean.replace(dec, ".")) : NaN;
+  let p = decimalParts.get(f.locale);
+  if (!p) {
+    const dec = new Intl.NumberFormat(f.locale).formatToParts(1.5).find((x) => x.type === "decimal")?.value ?? ".";
+    p = { dec, re: new RegExp(`[^0-9${dec === "." ? "\\." : dec}-]`, "g") };
+    decimalParts.set(f.locale, p);
+  }
+  const clean = s.replace(p.re, "");
+  return clean ? Number(clean.replace(p.dec, ".")) : NaN;
 };
 
 // A date in the user's locale. Calendar days ("YYYY-MM-DD" and UTC-midnight Dates) format in UTC.

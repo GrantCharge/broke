@@ -75,11 +75,109 @@ export const who = (names: Names, kind: Kind, name: string, category?: string | 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const AMOUNT = /([$£€])\s?(\d[\d,]*(?:\.\d+)?)/g;
 
+type MaskMatcher =
+  | { mode: "regex"; reals: [RegExp, string][] }
+  | { mode: "aho"; lens: number[]; placeholders: string[]; nodes: { next: Map<number, number>; fail: number; out: number[] }[] };
+const matchers = new WeakMap<Names, { size: number; matcher: MaskMatcher }>();
+const wordCode = (c: number) => (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95;
+const asciiOnly = (s: string) => {
+  for (let i = 0; i < s.length; i++) if (s.charCodeAt(i) > 127) return false;
+  return true;
+};
+function buildMatcher(names: Names): MaskMatcher {
+  const reals = [...names.back.entries()].filter(([, r]) => r.length >= 3).sort((a, b) => b[1].length - a[1].length);
+  const fallback = (): MaskMatcher => ({ mode: "regex", reals: reals.map(([p, r]) => [new RegExp(`(?<![\\w])${esc(r)}(?![\\w])`, "gi"), p]) });
+  // Exact behavior of applying each name's regex in turn needs ASCII case folding and no token that another name can match.
+  const keys = new Set<string>();
+  const placeholders = [...names.back.keys()];
+  for (const [, r] of reals) {
+    const low = r.toLowerCase();
+    if (!asciiOnly(r) || keys.has(low) || placeholders.some((p) => p.toLowerCase().includes(low))) return fallback();
+    keys.add(low);
+  }
+  const nodes: { next: Map<number, number>; fail: number; out: number[] }[] = [{ next: new Map(), fail: 0, out: [] }];
+  const lens: number[] = [];
+  reals.forEach(([, r], rank) => {
+    let at = 0;
+    for (const ch of r.toLowerCase()) {
+      const c = ch.charCodeAt(0);
+      let to = nodes[at].next.get(c);
+      if (to == null) {
+        to = nodes.length;
+        nodes[at].next.set(c, to);
+        nodes.push({ next: new Map(), fail: 0, out: [] });
+      }
+      at = to;
+    }
+    nodes[at].out.push(rank);
+    lens[rank] = r.length;
+  });
+  const queue: number[] = [];
+  for (const to of nodes[0].next.values()) queue.push(to);
+  for (let head = 0; head < queue.length; head++) {
+    const at = queue[head];
+    for (const [c, to] of nodes[at].next) {
+      let fail = nodes[at].fail;
+      while (fail && !nodes[fail].next.has(c)) fail = nodes[fail].fail;
+      const f = nodes[fail].next.get(c);
+      nodes[to].fail = f != null && f !== to ? f : 0;
+      for (const rank of nodes[nodes[to].fail].out) nodes[to].out.push(rank);
+      queue.push(to);
+    }
+  }
+  return { mode: "aho", lens, placeholders: reals.map(([p]) => p), nodes };
+}
+function sequentialMask(text: string, reals: [RegExp, string][]) {
+  for (const [re, p] of reals) text = text.replace(re, p);
+  return text;
+}
 /** Real names (3+ letters) to placeholders, longest first. For text going to a model. */
 export function mask(text: string, names: Names) {
-  const reals = [...names.back.entries()].filter(([, r]) => r.length >= 3).sort((a, b) => b[1].length - a[1].length);
-  for (const [p, r] of reals) text = text.replace(new RegExp(`(?<![\\w])${esc(r)}(?![\\w])`, "gi"), p);
-  return text;
+  const cached = matchers.get(names);
+  const matcher = cached?.size === names.back.size ? cached.matcher : buildMatcher(names);
+  if (!cached || cached.size !== names.back.size) matchers.set(names, { size: names.back.size, matcher });
+  if (matcher.mode === "regex") return sequentialMask(text, matcher.reals);
+  // Lowercasing ASCII names matches the old /gi regexes here; only odd Unicode case folding can shift indices.
+  const low = text.toLowerCase();
+  let folded = low.length === text.length;
+  if (folded) {
+    for (let i = 0; i < text.length && folded; i++) if (text.charCodeAt(i) > 127 && wordCode(low.charCodeAt(i))) folded = false;
+  }
+  if (!folded) {
+    const reals = [...names.back.entries()].filter(([, r]) => r.length >= 3).sort((a, b) => b[1].length - a[1].length);
+    return sequentialMask(text, reals.map(([p, r]) => [new RegExp(`(?<![\\w])${esc(r)}(?![\\w])`, "gi"), p]));
+  }
+  const found: { start: number; end: number; rank: number }[] = [];
+  let state = 0;
+  for (let i = 0; i < low.length; i++) {
+    const c = low.charCodeAt(i);
+    while (state && !matcher.nodes[state].next.has(c)) state = matcher.nodes[state].fail;
+    state = matcher.nodes[state].next.get(c) ?? 0;
+    for (const rank of matcher.nodes[state].out) {
+      const start = i + 1 - matcher.lens[rank];
+      if ((start === 0 || !wordCode(text.charCodeAt(start - 1))) && (i + 1 === text.length || !wordCode(text.charCodeAt(i + 1)))) {
+        found.push({ start, end: i + 1, rank });
+      }
+    }
+  }
+  // Original order: every match of a longer name first; shorter names only replace text left outside those matches.
+  const accepted: { start: number; end: number; p: string }[] = [];
+  const covered = new Uint8Array(text.length);
+  found.sort((a, b) => a.rank - b.rank || a.start - b.start);
+  for (const m of found) {
+    let free = true;
+    for (let k = m.start; k < m.end; k++) if (covered[k]) { free = false; break; }
+    if (!free) continue;
+    for (let k = m.start; k < m.end; k++) covered[k] = 1;
+    accepted.push({ start: m.start, end: m.end, p: matcher.placeholders[m.rank] });
+  }
+  accepted.sort((a, b) => a.start - b.start);
+  let out = "", at = 0;
+  for (const m of accepted) {
+    out += text.slice(at, m.start) + m.p;
+    at = m.end;
+  }
+  return out + text.slice(at);
 }
 /** mask(), plus every money amount in the text rounded. For free text such as plan steps or cancel prompts. */
 // Links first, so a name inside a URL ("netflix.com") stays part of the real link instead of becoming "⟨S1⟩.com".

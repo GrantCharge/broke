@@ -53,7 +53,7 @@ export async function planFacts(supabase: SupabaseClient, userId: string, profil
   const since = addDays(today, -90);
   const usTax = country.code === "US" && Number(today.slice(0, 4)) === TAX_YEAR;
   // US tax rows load in the same batch: they only depend on usTax.
-  const [cash, { streams, txns: charges }, { data: rec }, months, txns, { data: cats }, room, cards, byMonth, { data: accts }, [taxTxns, { data: held }]] = await Promise.all([
+  const [cash, { streams, txns: charges }, { data: rec }, months, txns, { data: cats }, room, cards, byMonth, { data: accts }, [taxTxns, { data: held }], paid] = await Promise.all([
     cash0 ?? cashInsights(supabase, profile, { userId, today }),
     loadStreams(supabase, userId),
     supabase.from("recurring").select("merchant_name, frequency, average_amount:home_average, next_date, is_income, category:categories(key)").eq("user_id", userId).eq("active", true).neq("status", "TOMBSTONED"),
@@ -71,6 +71,7 @@ export async function planFacts(supabase: SupabaseClient, userId: string, profil
           supabase.from("holdings").select("name, ticker, value, cost_basis, account:accounts!inner(type, subtype, owner_label)").eq("user_id", userId),
         ])
       : Promise.resolve([[] as Txn[], { data: [] as unknown[] }] as const),
+    loanPayments(supabase, userId, monthStart(today, -3)),
   ]);
 
   const recurring = ((rec ?? []) as unknown as { merchant_name: string; frequency: string; average_amount: number; next_date: string | null; is_income: boolean; category: { key: string } | null }[]).filter((s) => !s.is_income);
@@ -178,7 +179,6 @@ export async function planFacts(supabase: SupabaseClient, userId: string, profil
   // No paycheck found (typicalMonth has no income): the take-home pay they told us in onboarding, flagged. Never mixed in.
   const told = cash.typical && cash.typical.income > 0 ? null : toldMonthly(profile.pay as { amount?: number; every?: string } | undefined);
   // Loan payments aren't spending in the totals, but the money is gone and they can't be skipped: count them as essentials.
-  const paid = await loanPayments(supabase, userId, monthStart(today, -3));
   const baseMonths = [...perMonth].filter(([, x]) => base.includes(x)).map(([m]) => m);
   const loanAvg = baseMonths.length ? baseMonths.reduce((s, m) => s + (paid.get(m) ?? 0), 0) / baseMonths.length : 0;
   const budget = { income: r2(told ?? avg((x) => x.income)), ...(told ? { incomeTold: true } : {}), spend: r2(spendAvg + loanAvg), cash: r2(cash.safe.cash), essentials: r2((essentials > 0 ? essentials : spendAvg) + loanAvg), essentialsAll: !(essentials > 0) };
