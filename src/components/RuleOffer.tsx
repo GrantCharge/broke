@@ -3,7 +3,7 @@
 import { Check } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { emptyRule, pastMatches, saveRule } from "@/components/RuleForm";
+import { emptyRule, pastMatchesMany, saveRule } from "@/components/RuleForm";
 import { plural } from "@/lib/format";
 import { validRules, type ProposedRule } from "@/lib/rules";
 import { createClient } from "@/utils/supabase/client";
@@ -21,10 +21,11 @@ export function RuleOffer({ proposed }: { proposed: unknown[] }) {
     (async () => {
       const { data } = await createClient().from("categories").select("id, label");
       const rules = validRules(proposed, data ?? []);
-      setRows(await Promise.all(rules.map(async (r) => {
-        const past = await pastMatches(draft(r));
+      const matchesByRule = await pastMatchesMany(rules.map(draft));
+      setRows(rules.map((r, i) => {
+        const past = matchesByRule[i];
         return { ...r, ids: past.map((t) => t.id), names: [...new Set(past.map((t) => t.custom_name || t.merchant_name || t.name))].slice(0, 3) };
-      })));
+      }));
     })().catch((e) => { console.error("[broke] rules:", e); setRows([]); });
   }, [proposed]);
   if (!rows?.length) return null;

@@ -18,25 +18,34 @@ export const emptyRule = (x: Partial<Draft> = {}): Draft => ({ match: "", amount
 
 type Match = { id: string; date: string; name: string; merchant_name: string | null; custom_name: string | null; logo_url: string | null; amount: number; currency: string | null; account_id: string; tags: string[] | null };
 
-// Past transactions the rule matches, newest first. Name and account filter in Postgres, the rest here.
-export async function pastMatches(d: Draft) {
-  if (!findsSomething(d)) return [];
-  const s = d.match.trim().replace(/[%,()]/g, " ");
+// Past transactions each rule matches, newest first, one query and one session read for the whole list.
+// Every draft's name term goes into a single OR filter; the rest (amount, account, day, direction) filters here.
+export async function pastMatchesMany(drafts: Draft[]): Promise<Match[][]> {
+  const live = drafts.map(findsSomething);
+  if (!live.some(Boolean)) return drafts.map(() => []);
   const db = createClient();
   const uid = (await db.auth.getSession()).data.session?.user.id;
-  if (!uid) return [];
+  if (!uid) return drafts.map(() => []);
+  const terms = [...new Set(live.flatMap((on, i) => {
+    const s = drafts[i].match.trim().replace(/[%,()]/g, " ");
+    return on && s ? [s] : [];
+  }))];
   // Own rows only (not a partner's shared ones), paged: Supabase returns at most 1000 rows per request.
   // ponytail: a rule with no name pages through every own row; fine for a personal ledger, an RPC if it gets slow.
   const rows: Match[] = [];
   for (let from = 0; ; from += 1000) {
     let q = db.from("transactions").select("id, date, name, merchant_name, custom_name, logo_url, amount, currency, account_id, tags").eq("user_id", uid);
-    if (s) q = q.or(`name.ilike.%${s}%,merchant_name.ilike.%${s}%`);
-    if (d.account_id) q = q.eq("account_id", d.account_id);
+    if (terms.length) q = q.or(terms.flatMap((s) => [`name.ilike.%${s}%`, `merchant_name.ilike.%${s}%`]).join(","));
     const { data } = await q.order("date", { ascending: false }).order("id").range(from, from + 999);
     rows.push(...((data ?? []) as Match[]));
     if (!data || data.length < 1000) break;
   }
-  return rows.filter((t) => matches(d, t));
+  return drafts.map((d, i) => (live[i] ? rows.filter((t) => matches(d, t)) : []));
+}
+
+/** Past transactions the rule matches, newest first. Name and account filter in Postgres, the rest here. */
+export async function pastMatches(d: Draft) {
+  return (await pastMatchesMany([d]))[0];
 }
 
 /** Saves the rule and, if asked, rewrites the past transactions it matches. Returns how many changed, or an error. */
